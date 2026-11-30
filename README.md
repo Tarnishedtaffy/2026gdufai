@@ -169,3 +169,5 @@ M2 与 M4 同进程、由同一组负责；`docs/contracts/` 由该组维护。
 ## 在线 Demo
 
 待补。
+
+<!-- stacked PR CI verification -->
