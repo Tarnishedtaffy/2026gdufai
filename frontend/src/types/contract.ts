@@ -179,7 +179,7 @@ export interface TransactionItem {
   occurredDate: string;
   category: CategoryRef | null;
   categoryConfidence: number | null;
-  sourceModality: Modality;
+  sourceModality: Modality | 'csv';
   sourceRef: string | null;
   status: string;
   anomalyFlag: boolean | null;
@@ -245,6 +245,7 @@ export interface ApiErrorBody {
 
 export interface StatsQuery {
   categoryIds?: number[];
+  breakdownBy?: 'category';
   dimension: StatsDimension;
   direction?: StatsDirection;
   date?: string;
