@@ -179,7 +179,7 @@ export interface TransactionItem {
   occurredDate: string;
   category: CategoryRef | null;
   categoryConfidence: number | null;
-  sourceModality: Modality | 'csv';
+  sourceModality: Modality;
   sourceRef: string | null;
   status: string;
   anomalyFlag: boolean | null;

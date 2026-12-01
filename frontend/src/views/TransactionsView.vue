@@ -18,7 +18,7 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 let latestRequestId = 0;
 const sourceLabels: Record<TransactionItem['sourceModality'], string> = {
-  text: '文字', voice: '语音', image: '图片', csv: 'CSV 导入',
+  text: '文字', voice: '语音', image: '图片',
 };
 const entryLabels = { normal: '普通收支', refund: '退款', repayment: '还款' };
 
