@@ -1,0 +1,187 @@
+Analyzed README.txt:L1-20
+Analyzed tokens.css:L1-77
+Analyzed AppNav.vue:L1-77
+Analyzed ApiAccessPanel.vue:L1-36
+Analyzed EmptyState.vue:L1-42
+Analyzed LoadingSkeleton.vue:L1-30
+Analyzed LevelBadge.vue:L1-45
+Analyzed AmountText.vue:L1-33
+Analyzed QueryPanel.vue:L1-39
+Analyzed TransactionsView.vue:L1-143
+Analyzed StatsView.vue:L1-148
+Analyzed BudgetView.vue:L1-155
+Analyzed CaptureView.vue:L1-189
+Analyzed BudgetForm.vue:L1-166
+Analyzed CaptureDraftCard.vue:L1-120
+Analyzed CaptureRecognizer.vue:L1-99
+Analyzed CaptureMicrophone.vue:L1-126
+Analyzed CaptureAttachmentEntry.vue:L1-28
+Analyzed RecordingTree.vue:L1-90
+Analyzed app-renderer.ts:L1-99
+Analyzed app-transactions-pagination.test.ts:L1-110
+Analyzed app-neutral-badges.test.ts:L1-20
+Analyzed app-stats-period.test.ts:L1-63
+Analyzed app-query.test.ts:L1-112
+Analyzed app-budget.test.ts:L1-142
+Analyzed app-recording-tree.test.ts:L1-91
+Used MCP tool: agy-dart_fast/batch_search
+Analyzed app-runtime.test.ts:L1-80
+Analyzed app-capture-duplicate.test.ts:L1-47
+Analyzed app-discard.test.ts:L1-40
+Analyzed app-capture-recognition.test.ts:L1-95
+Used MCP tool: agy-dart_fast/batch_search
+Analyzed app-capture-followup-inflight.test.ts:L1-91
+Analyzed app-datetime.test.ts:L1-38
+Analyzed app-draft-reset.test.ts:L1-55
+Analyzed app-feedback.test.ts:L1-154
+Analyzed app-invalid-status.test.ts:L1-41
+
+### 进程检查与前置说明
+
+- **上次任务进程**：上次会话在输出前因服务重启中断，**工作区零代码改动**。
+- **本次审计依据**：已阅读桌面的 [AGENTS.md](file:///c:/Users/刘喆/Desktop/AGENTS.md)、[CODING_STANDARDS.md](file:///c:/Users/刘喆/Desktop/CODING_STANDARDS.md)、[GLOSSARY.md](file:///c:/Users/刘喆/Desktop/GLOSSARY.md)、[brief.md](file:///c:/Users/刘喆/Desktop/brief.md)，并解压审阅了上传的 `ui-handoff.zip` 全部源码、样式与 18 个前端测试文件（含 `test-support/app-renderer.ts`）。
+- **进入改代码前需确认的两项环境缺口**：
+  1. `ui-handoff.zip` 中未包含 `frontend/src/App.vue`，且 `screenshots/` 暂无 320 / 390 / 768 / 1280 截图，本次审计基于完整 Vue 模板与 CSS 逐断点静态推演。
+  2. 当前打开的工作区 `d:\gemini` 是另一项目（`a2a-harness-workbench`），并非本记账仓库。确认本方案后、开始第二步改代码前，请切换到真实的记账仓库工作区（或提供路径与 `App.vue`）。
+
+---
+
+## 一、各页在 320 / 390 / 768 / 1280 下的问题清单与严重程度
+
+> 严重程度分级：**阻塞**（横向溢出 / 功能不可用 / 首屏被无关内容挤占）、**高**（触控目标 < 44px / iOS < 16px 自动缩放 / 信息严重过载）、**中**（换行错乱 / 层级平淡 / 视觉不一致）、**低**（宽屏留白或微交互优化）。
+
+### 0. 全局壳与导航（`tokens.css` / `AppNav.vue` / `ApiAccessPanel.vue` / 通用组件）
+
+| 宽度 | 严重程度 | 现象与根因 | 对应文件 / 选择器 / 组件 |
+| :--- | :--- | :--- | :--- |
+| 320 / 390 | **阻塞** | 顶栏 `.nav-inner` 无换行且无移动端适配，`brand`（~88px）+ 4 个 `.nav-link`（约 80px×4）+ gap/padding 总宽 ~480px，必然横向溢出或文字竖排折行 | `components/AppNav.vue` `.nav-inner`, `.links`, `.nav-link` |
+| 320 / 390 | **高** | `ApiAccessPanel` 默认 `:open="!hasAccessToken"`，无令牌/开发模式下每页首屏顶部默认展开整块说明 + 表单 + 状态行，挤占 ~180px+ 首屏 | `components/ApiAccessPanel.vue` `.access-panel` |
+| 320 / 390 / 768 | **高** | `.nav-link` 高度 ~37px、通用 `.btn` / `ApiAccessPanel` 按钮高度 ~36px，低于 44×44px 触控标准；全局缺 `:focus-visible` 与 `prefers-reduced-motion` | `styles/tokens.css`, `components/AppNav.vue`, `components/ApiAccessPanel.vue` |
+| 全断点 | **中** | 多处硬编码色值/边框未走 tokens（如 `#6B7280`、`#e2f3e5`、`#176b46`、`1px`、`0.5rem`）；缺交互态/安全区/触控尺寸/动效时长 token | `styles/tokens.css`, `views/TransactionsView.vue`, `views/StatsView.vue`, `components/capture/RecordingTree.vue`, `components/ApiAccessPanel.vue` |
+
+---
+
+### 1. 账单明细（`views/TransactionsView.vue`）— 建议首改页面
+
+| 宽度 | 严重程度 | 现象与根因 | 对应文件 / 选择器 / 组件 |
+| :--- | :--- | :--- | :--- |
+| 320 | **阻塞** | 筛选区直接裸露在首屏，2 组 `label + select`（含长选项“全部（含退款/还款）”）占掉 ~170px；`<select>` 继承 `.filter` 的 `14px` 字号（iOS 聚焦自动放大）且高度仅 ~28px | `views/TransactionsView.vue` `.toolbar`, `.filter`, `.filter select`（`#tx-entry-select`, `#tx-cat-select`） |
+| 320 / 390 | **高** | `.tx-summary` 把分类胶囊 + 中性徽章（`white-space: nowrap`）+ 商户名 + 时间 + 金额 + 箭头全混在 flex 行中，窄屏折成 2–3 行、金额不再右对齐锚定，扫描效率低 | `views/TransactionsView.vue` `.tx-summary`, `.tx-main`, `.tx-meta`, `.neutral-badge` |
+| 320 / 390 | **高** | 展开区 `.tx-details` 重复展示摘要行已有的 4 个字段（商户、发生时间、金额、分类），叠满 6–7 项导致卡片过长；分页按钮 `.btn` 高度 ~36px < 44px 且缺少“已加载 N 笔”计数 | `views/TransactionsView.vue` `.tx-details`, `.btn` |
+| 768 | **中** | `.toolbar` 仅在 `@media (max-width: 600px)` 下 `flex-wrap`，768px 下遇到较长自定义类别名时标题与双筛选框相互挤压 | `views/TransactionsView.vue` `.toolbar`, `.filter` |
+| 320–1280 | **中** | `EmptyState` 仅有静态提示，无主操作（如前往智能记账 / 清除筛选）；1280px 下卡片通栏 928px 左右信息跨度过大，缺 hover/focus-visible 反馈 | `components/EmptyState.vue`, `views/TransactionsView.vue` `.tx-card` |
+
+---
+
+### 2. 消费统计（`views/StatsView.vue` + `components/QueryPanel.vue`）
+
+| 宽度 | 严重程度 | 现象与根因 | 对应文件 / 选择器 / 组件 |
+| :--- | :--- | :--- | :--- |
+| 320 / 390 / 768 / 1280 | **阻塞** | `.chart` 柱状图 `.bar-track` 写死 `width: var(--size-bar-width)`（28px）+ `gap: 12px`：`recent7` 7 桶需 332px（320px 即溢出）；`year` 12 桶需 468px+（390px 溢出）；`month` 30 桶需 **1188px**（768 / 1280px 同样横向溢出！），且 `.bar-label` 必然重叠 | `views/StatsView.vue` `.chart`, `.bar-col`, `.bar-track`, `.bar-label` |
+| 320 | **阻塞** | `.toolbar`（主标题与维度选择；分类支出标题与日期选择）**无 `flex-wrap` 且无媒体查询**，窄屏直接挤压溢出 | `views/StatsView.vue` `.toolbar`, `.filter`, `.category-chart .toolbar` |
+| 320 / 390 | **高** | `QueryPanel` 置于顶部抢占第一屏结论位置，且 `input { min-width: 12em }`（192px）+ 按钮无统一卡片样式与 44px 触控高度；`<select>` 字号 14px、高度 ~28px | `components/QueryPanel.vue` `.query`, `input`, `button`; `views/StatsView.vue` `.filter select`（`#stats-dim-select`） |
+| 320 / 390 | **高** | 摘要、柱状趋势图、全部分类支出列表一次性垂直全量铺开，未按「结论摘要 → 趋势/分类切换 → 前 5 项展开」分层 | `views/StatsView.vue` `.summary-row`, `.chart`, `.category-chart`, `.category-list` |
+| 768 / 1280 | **中** | `.summary-row` 仅为 4 个裸 `<span>` 流式排布，缺乏 2×2 / 4 列指标卡视觉层级；`.category-track` 硬编码 `0.5rem` 且柱状图无单桶金额读屏语义 | `views/StatsView.vue` `.summary-row`, `.category-track` |
+
+---
+
+### 3. 月度预算（`views/BudgetView.vue` + `components/BudgetForm.vue`）
+
+| 宽度 | 严重程度 | 现象与根因 | 对应文件 / 选择器 / 组件 |
+| :--- | :--- | :--- | :--- |
+| 320 | **阻塞** | `.toolbar` 无 `flex-wrap`，标题 + `<label>` + `<input type="month">`（原生宽 ~150px）硬挤单行；输入框字号 14px、高度 ~28px | `views/BudgetView.vue` `.toolbar`, `.filter input`（`#budget-month-input`） |
+| 320 / 390 | **阻塞** | `BudgetForm` 常驻展开在列表正上方，占去 300px+ 首屏，把最核心的“本月预算总览与进度”压到第二屏；输入框未设 `min-width: 0; font-size: 16px` | `views/BudgetView.vue`, `components/BudgetForm.vue` `.budget-form`, `.form-row`, `#budget-amount`, `#budget-thresholds` |
+| 320 / 390 | **高** | `.card-foot` 无 `flex-wrap`，点击删除进入确认态后（阈值文本 + 编辑 + 确认删除 + 取消）横向溢出；`.btn-small` 高度仅 **~24px**（严重低于 44px） | `views/BudgetView.vue` `.card-foot`, `.card-actions`, `.btn-small` |
+| 全断点 | **中** | 业务文案违反术语表：卡片第 107 行写「限额」（GLOSSARY 明确禁用，应为「预算」）；进度条颜色固定蓝色不随 `normal/near/over` 变色，缺 `role="progressbar"` 及“已用完”与“已超支”的状态区分 | `views/BudgetView.vue` `.card-nums`, `.progress-track`, `.progress-fill`; `components/LevelBadge.vue` |
+| 768 / 1280 | **中** | 表单行换行时按钮孤立；所有预算卡（含月度总预算与分类预算）单列 928px 平铺，未突出总预算总览与双列类别网格 | `components/BudgetForm.vue` `.form-row`; `views/BudgetView.vue` `.grid` |
+
+---
+
+### 4. 智能记账（`views/CaptureView.vue` + `components/capture/*`）
+
+| 宽度 | 严重程度 | 现象与根因 | 对应文件 / 选择器 / 组件 |
+| :--- | :--- | :--- | :--- |
+| 320 / 390 | **阻塞** | 首屏同时裸露 4 大区块：`ApiAccessPanel` + 手工表单 `.entry`（5 字段 + 2 按钮）+ `CaptureRecognizer`（又一个 `textarea` + 文件选择 + 麦克风 + 提交）或 `CaptureAttachmentEntry` + `RecordingTree`，整页超 1400px 且出现**两个并列文字输入框**，主任务模糊 | `views/CaptureView.vue` `.entry`, `CaptureRecognizer.vue`, `CaptureAttachmentEntry.vue`, `RecordingTree.vue` |
+| 320 | **阻塞** | `CaptureRecognizer` 的默认 `fieldset` 边框缩窄空间，原生 `input[type="file"]` 与 `<audio controls>` 易撑破窄屏；`RecordingTree` 7 列网格每列仅 ~32px，`.tree-days time { white-space: nowrap }`（`11/26` 约 38px）必然撞车溢出 | `components/capture/CaptureRecognizer.vue` `fieldset`, `#cap-file`, `audio`; `components/capture/RecordingTree.vue` `.tree-days`, `.tree-days time` |
+| 320 / 390 | **高** | `CaptureView` 与 `CaptureDraftCard` 的 `label` 为 `14px`，内部 `input, select { font: inherit }` 继承 **14px** 触发 iOS 自动缩放；按钮高度 ~36px < 44px；多条草稿时确认按钮沉底，无手机底部固定操作栏 | `views/CaptureView.vue` `label`, `input`, `select`, `button`; `components/capture/CaptureDraftCard.vue` `.fields`, `input`, `select` |
+| 320–1280 | **高** | 重复账单确认（`duplicateNotice`）和未决提交放弃确认（`retrying`）堆在底部红底 `.alert` 内，无弹窗焦点捕获，且普通警告与阻断错误共用同一危险红底 | `views/CaptureView.vue` `.alert`（L140–161） |
+| 320–1280 | **中** | `CaptureMicrophone` 录音态只写静态“录音中，最长 30 秒”，缺实时已录时长读数；`CaptureDraftCard` 草稿卡默认铺满全部字段与来源原文，多条核对时信息密度过高 | `components/capture/CaptureMicrophone.vue` `.microphone`; `components/capture/CaptureDraftCard.vue` `.draft-card`, `.source`, `.receipt` |
+
+---
+
+## 二、现有页面的信息层级与控件问题总结
+
+1. **首屏信息过载与主次倒置**：
+   - 鉴权面板 `ApiAccessPanel` 无条件在每页顶部展开；
+   - 月度预算把“编辑表单”放在“本月预算总览”之上；
+   - 消费统计把“自然语言查账”放在“核心汇总数字”之上，且趋势图 + 全量分类同时铺开；
+   - 智能记账同时展示“手工填表”和“AI 识别”两套完整输入表单。
+2. **表单与操作控件未达移动端基本可用标准**：
+   - 全站 `<select>` / `<input>` 普遍为 14px 字号、28–36px 高度；操作按钮（特别是预算卡 `.btn-small` 仅 24px）远低于 44×44px 触控门槛。
+   - 未统一主/次/危险按钮体系（各页各自写 `.btn` / `.primary` / `.btn-primary` / 无样式裸 `<button>`）。
+   - 未按「先结论、后展开」折叠次要字段（账单明细摘要与展开区字段大量重复；预算阈值要求手敲逗号串；记账次要字段全部裸露）。
+3. **数据可视化与长内容健壮性缺失**：
+   - 趋势柱状图固定柱宽导致多桶必然溢出；7 天记账树 7 列等分在 320px 碰撞；缺失进度条 ARIA 语义及状态配色联动。
+4. **可访问性与动效规范缺口**：
+   - 除 `RecordingTree` 外，其余页面几乎无 `:focus-visible` 样式；无 `prefers-reduced-motion` 约束；危险二次确认缺乏焦点管理。
+
+---
+
+## 三、建议的改造顺序与受影响测试清单
+
+遵循任务书「先建统一视觉底座 → 先改低耦合单页定风格 → 逐步攻克高测试密度页面」原则，建议拆为 **5 轮**（每轮只改 1 个目标，全量回归通过后再进下一轮）：
+
+| 轮次 | 改造目标与范围 | 受影响测试文件 | 必须守住的关键测试锚点 / 风险点 |
+| :--- | :--- | :--- | :--- |
+| **第 1 轮** | **Tokens + 壳与导航**<br>`tokens.css`、`AppNav.vue`、`ApiAccessPanel.vue`、`EmptyState.vue`、`LoadingSkeleton.vue`、`AmountText.vue`、`LevelBadge.vue`（及确认后的 `App.vue`） | `app-runtime.test.ts` | • `#api-access-token`、`#api-access-form`、按钮文案 `清除令牌` 不可改或销毁（即使默认收起 `<details>`，节点须保留挂载）<br>• `AppNav` 保留 4 个入口与 `aria-current="page"` |
+| **第 2 轮** | **账单明细（首改样板页）**<br>`TransactionsView.vue` | `app-transactions-pagination.test.ts`<br>`app-neutral-badges.test.ts` | • `#tx-cat-select`、`#tx-entry-select` 须保持挂载（收进 `<details>` 折叠筛选区时不能用 `v-if` 卸载）<br>• 分页按钮精确文本必须仍为 `加载更多` / `重试加载更多`（“已加载 N 笔”放按钮外 `<p role="status">`）<br>• 每条账单保留 `<details>` + `<summary>`，`<summary>` 含商户及 `不计收支` / `不计收支 · 已结清`；展开区含 `录入方式`、`发生时间`、`账单类型` |
+| **第 3 轮** | **月度预算**<br>`BudgetView.vue`、`BudgetForm.vue` | `app-budget.test.ts`<br>（可能需扩展 `test-support/app-renderer.ts`） | • 强依赖 `#budget-month-input`、`#budget-amount`、`#budget-thresholds`、`form` submit、按钮文案 `编辑` / `新增预算` / `保存修改`<br>• **高风险点**：切换月份退出编辑态后测试直接读 `findNode(root, 'budget-amount').value`，因此 `<dialog>` 或折叠表单**不能用 `v-if` 销毁 DOM**，且需在 `app-renderer.ts` 为 `TestNode` 补 `showModal()`/`close()` 兼容 |
+| **第 4 轮** | **消费统计**<br>`StatsView.vue`、`QueryPanel.vue` | `app-stats-period.test.ts`<br>`app-query.test.ts` | • `#stats-dim-select` 与 `change` 事件；`QueryPanel` 的 `#ledger-question` 与 `<form>` submit<br>• **高风险点**：`app-stats-period.test.ts` 初始渲染即断言 `visibleText` 含 `分类支出`、`测试餐饮`、`36.00`、`75%`。若引入「趋势 / 分类」分段切换，需明确：采用 `v-show` / `[hidden]` 保留面板并补充切换交互测试，**或**同步更新该用例先切至“分类”再断言（不删任何有效断言） |
+| **第 5 轮** | **智能记账（测试最密集，压轴）**<br>`CaptureView.vue` + `capture/*` 5 个组件 | `app-runtime.test.ts`<br>`app-datetime.test.ts`<br>`app-discard.test.ts`<br>`app-draft-reset.test.ts`<br>`app-feedback.test.ts`<br>`app-invalid-status.test.ts`<br>`app-capture-duplicate.test.ts`<br>`app-capture-followup-inflight.test.ts`<br>`app-capture-recognition.test.ts`<br>`app-recording-tree.test.ts` | • ID 锚点：`#cap-raw`、`#cap-amount`、`#cap-merchant`、`#cap-time`、`#cap-dir`、`#cap-file`、`#cap-discard-confirm`、`#draft-*-0`、`#recording-tree-toggle`<br>• **4 个隐藏地雷**：<br>  1) `app-datetime`/`app-discard`/`app-draft-reset` 通过 `kind === 'form' && id !== 'api-access-form'` 找手工表单，分段控件切换“文字 / 图片 / 语音”时**默认须激活文字模式**且手工表单为首个非鉴权 `<form>`<br>  2) `app-runtime.test.ts` 在刚挂载时直接 `findNode(root, 'cap-file')`，切换分段模式时附件/识别输入须用 `v-show`/`hidden` 保持 `#cap-file` 节点可寻址，或同步更新测试先切换模式<br>  3) `app-feedback.test.ts:30` 断言已确认的 `CaptureDraftCard` 内 **`button` 数量为 0** → 草稿来源折叠必须用 `<details>/<summary>`，**严禁用 `<button>`**<br>  4) `app-recording-tree.test.ts` 断言 `<li data-date="...">` 及 `已记录`/`今天` 文本与 `#recording-tree-toggle` 的 `aria-expanded` |
+
+---
+
+## 四、优先采用的 3 个现代原生控件及降级方案
+
+全部零依赖、原生语义优先，并显式兼容本项目无浏览器 DOM 的 `TestNode`（`frontend/test-support/app-renderer.ts`）：
+
+### 1. 原生 `<details>` / `<summary>` + CSS `:has()` 渐进增强
+- **应用场景**：
+  - 账单明细：筛选折叠条（默认仅显当前筛选摘要）、单笔账单展开详情；
+  - 全局：`ApiAccessPanel`（默认收起，401/未配置提示时一键展开）；
+  - 智能记账：手工录入“更多选项”（商户/精确时间）、草稿卡片来源与原始文本折叠（**避免引入 `<button>` 破坏 `app-feedback.test.ts` 零按钮断言**）。
+- **降级方案**：
+  - 现代浏览器利用 `:has()` 与过渡（受 `prefers-reduced-motion` 控制）提供丝滑视觉高亮与箭头旋转；
+  - 老旧浏览器不支持 `:has()` 时，原生 `<details>` 仍具备完整键盘（Enter/Space）与读屏展开/收起功能；
+  - `TestNode` 原生支持普通标签与属性，无需额外 polyfill，且内部表单控件保持挂载不破坏 `findNode`。
+
+### 2. 原生 `<dialog>`（模态弹窗 / 底部抽屉）
+- **应用场景**：
+  - 月度预算：新增/编辑预算弹窗、删除预算二次确认；
+  - 智能记账：重复账单核对（仅保留“返回核对 / 仍然提交”）、未决提交放弃本地草稿二次确认；
+  - 移动端筛选扩展（可选，账单明细首期建议先用轻量 `<details>`，复杂确认再上 `<dialog>`）。
+- **降级方案**：
+  - 封装统一调用保护：检测 `typeof dialogEl?.showModal === 'function'`，支持则走原生 Top-Layer + `::backdrop` + Esc 关闭与焦点陷阱；
+  - 不支持原生 `<dialog>` 的旧浏览器或 Vitest 无 DOM 环境：自动回退为绑定 `:open="visible"` + `role="dialog" aria-modal="true"` 的固定定位层（手动绑定 Esc 键关闭与焦点归位）；
+  - 同步在 `frontend/test-support/app-renderer.ts` 的 `TestNode` 上补齐轻量 `showModal()` / `close()` 方法（仅切换 `props.open`），确保测试可真实覆盖开关状态而不删断言。
+
+### 3. 原生 Radio 分段控件 + Checkbox Switch（配合 CSS 容器查询 `@container`）
+- **应用场景**：
+  - **Radio + Label 分段控件**（`<fieldset>` + `input[type="radio"]`）：智能记账「文字 / 图片 / 语音」模式切换、消费统计「趋势 / 分类」视图切换、账单明细记录类型快捷切换；
+  - **Checkbox Switch**（`input[type="checkbox" role="switch"]`）：月度预算默认「80% 接近提醒 / 100% 用完提醒」两个快捷开关（同时保留自定义阈值折叠输入，兼容 `#budget-thresholds` 测试）；
+  - **`@container`**：账单卡片、预算卡片、统计卡片根据自身容器宽度自动在单列/双列间切换，彻底解耦页面宽度与组件内部排布。
+- **降级方案**：
+  - Radio / Switch 视觉高亮优先由 Vue 响应式绑定 `.is-active` class 驱动，`:has(:checked)` 仅作增强，老浏览器样式完全一致且原生支持方向键/Space 键盘操作与 `TestNode` `change` 事件；
+  - `@container` 外层套 `@supports (container-type: inline-size)`，不支持时优雅回退到 `@media (min-width: 480px / 600px / 768px / 1024px)` 移动优先断点。
+
+---
+
+## 五、需要你确认的决策项（确认后开始动工）
+
+1. **仓库路径与 `App.vue`**：请确认接下来是要直接改你本地真实记账仓库（请告知其路径或将其作为工作区打开），还是先基于 `ui-handoff` 快照输出各轮 unified diff？如能补充 `frontend/src/App.vue` 更好。
+2. **实施顺序**：是否按上述 **第 1 轮（Tokens + 壳与导航）→ 第 2 轮（账单明细）→ 第 3 轮（月度预算）→ 第 4 轮（消费统计）→ 第 5 轮（智能记账）** 推进？
+3. **两处细节取舍**：
+   - `TransactionsView` 与 `BudgetView` 文案：是否允许将 `BudgetView` 中的「限额」按 GLOSSARY 改为「预算」？`TransactionsView` 标题仍保留「账单明细」以与导航一致？
+   - `StatsView` 引入「趋势 / 分类」分段切换后，倾向用 `v-show` 保留两面板 DOM（零改动既有断言 + 新增切换测试），还是改成单渲染并同步更新 `app-stats-period.test.ts` 的切换步骤？
+
+等你确认后，我就按「**tokens + 导航 → 账单明细 → 其余三页**」逐轮执行，每轮附上完整 diff、受影响测试更新与实际验证命令结果。
