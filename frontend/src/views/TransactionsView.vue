@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { listTransactions } from '../api/index';
+import { getAccessToken } from '../api/access-token';
 import { useCategories } from '../composables/useCategories';
 import type { TransactionItem } from '../types/contract';
 import { fmtDateTime } from '../utils/datetime';
 import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LoadingSkeleton from '../components/LoadingSkeleton.vue';
+import TransactionReceipt from '../components/TransactionReceipt.vue';
 
 const { categories, loadCategories } = useCategories();
 const selectedCategoryId = ref<number | null>(null);
@@ -16,11 +18,18 @@ const nextCursor = ref<string | null>(null);
 const hasMore = ref(false);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const openReceipts = reactive(new Set<string>());
 let latestRequestId = 0;
 const sourceLabels: Record<TransactionItem['sourceModality'], string> = {
   text: '文字', voice: '语音', image: '图片',
 };
 const entryLabels = { normal: '普通收支', refund: '退款', repayment: '还款' };
+
+function toggleReceipt(tx: TransactionItem, event: Event): void {
+  if (tx.sourceModality !== 'image') return;
+  if ((event.target as HTMLDetailsElement).open) openReceipts.add(tx.id);
+  else openReceipts.delete(tx.id);
+}
 
 async function fetchList(reset = true): Promise<void> {
   if (!reset && (loading.value || !hasMore.value || nextCursor.value === null)) return;
@@ -28,6 +37,7 @@ async function fetchList(reset = true): Promise<void> {
   const requestId = ++latestRequestId;
   const cursor = reset ? null : nextCursor.value;
   if (reset) {
+    openReceipts.clear();
     items.value = [];
     nextCursor.value = null;
     hasMore.value = false;
@@ -53,10 +63,10 @@ async function fetchList(reset = true): Promise<void> {
   }
 }
 
-onMounted(() => {
+watch(getAccessToken, () => {
   void loadCategories();
   void fetchList(true);
-});
+}, { immediate: true });
 </script>
 
 <template>
@@ -86,7 +96,7 @@ onMounted(() => {
     </div>
     <EmptyState v-else-if="items.length === 0" title="暂无账单明细" hint="去智能记账页录入第一笔收支吧" />
     <div v-else class="list">
-      <details v-for="tx in items" :key="tx.id" class="tx-card">
+      <details v-for="tx in items" :key="tx.id" class="tx-card" @toggle="toggleReceipt(tx, $event)">
         <summary class="tx-summary">
           <span class="tx-main">
             <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? '#6B7280' }">{{ tx.category?.name ?? '未分类' }}</span>
@@ -108,6 +118,7 @@ onMounted(() => {
           <div><dt>录入方式</dt><dd>{{ sourceLabels[tx.sourceModality] ?? '—' }}</dd></div>
           <div v-if="tx.settledAt"><dt>结清时间</dt><dd>{{ fmtDateTime(tx.settledAt) }}</dd></div>
         </dl>
+        <TransactionReceipt v-if="openReceipts.has(tx.id)" :transaction-id="tx.id" :has-receipt="Boolean(tx.sourceRef)" />
       </details>
       <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
       <button v-if="hasMore" type="button" class="btn" :disabled="loading" @click="fetchList(false)">
