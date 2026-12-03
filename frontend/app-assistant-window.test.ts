@@ -124,7 +124,8 @@ it('P4：清空会话后，未完成的查账结果不会写回新一轮对话',
   expect(chat.messages.value[0]?.id).toBe('welcome');
 });
 
-it('P4 新增与改造源码满足 <= 185 行及零 fetch/外链/v-html 门禁', () => {  const files = [
+it('P4 新增与改造源码满足 <= 185 行及零 fetch/外链/v-html 门禁', () => {
+  const files = [
     'src/App.vue',
     'src/views/AssistantView.vue',
     'src/components/AssistantFloatWindow.vue',
