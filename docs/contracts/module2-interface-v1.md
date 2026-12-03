@@ -667,6 +667,7 @@ POST /api/transactions/tx_xxx/void
 
 - 鉴权与用户范围沿用 §0.1；不接受客户端传入 `userId`。
 - `totalRecordedDays` 按当前账本 `status='confirmed'` 且 `entry_type='normal'` 的账单，以 `occurred_date` 去重计数；`void` 与退款/还款等中性记录不计入成长天数。
+- 统计上界为服务器当前日期（`Asia/Shanghai`）：`occurred_date` 晚于今天的账单（如 PATCH 补录的未来账单）不计入成长天数。
 - `recent7` 固定返回 7 个连续日桶，口径与 §2.2 `dimension=recent7&direction=all` 一致，供星图与逐日明细使用。
 - `stage` 为当前累计天数已达到的最高阶段；`nextStage` 为下一阶段，已达最高阶段时为 `null`；`daysToNextStage` 为距离下一阶段还差的天数，最高阶段时为 `null`。
 - 阶段名称与阈值由 M2 统一维护；前端只展示回执字段，不自行计算阶段。当前阈值：`0/1/3/7/14/30` 天，对应 `星芽/星苗/星树/星林/星系/星海`。

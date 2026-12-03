@@ -44,6 +44,7 @@ insert('2026-11-28', 'confirmed', 'normal');
 insert('2026-11-29', 'void', 'normal');
 insert('2026-11-30', 'confirmed', 'refund');
 insert('2026-12-01', 'confirmed', 'repayment');
+insert('2026-12-03', 'confirmed', 'normal');
 
 afterAll(async () => {
   vi.useRealTimers();
@@ -52,7 +53,7 @@ afterAll(async () => {
 });
 
 describe('GET /api/stats/recording-progress', () => {
-  it('按正常已确认账单累计去重天数，排除 void 和中性记录', async () => {
+  it('按正常已确认账单累计去重天数，排除 void、中性记录和未来日期', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/stats/recording-progress' });
     expect(response.statusCode).toBe(200);
     const body = response.json();

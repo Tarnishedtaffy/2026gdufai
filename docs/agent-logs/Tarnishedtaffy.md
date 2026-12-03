@@ -377,3 +377,20 @@
 - **人工审核**：待审核
 - **遗留问题**：#96 冻结后需在 #94 或后续 PR 移除/降级商品/商户别名；#97 继续跟踪 #96 的实现风险
 
+### LOG-Tarnishedtaffy-20261203-02
+
+- **时间**：2026-12-03 08:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + 前端 / `feat/m2-recording-progress` / #94
+- **任务**：修复 review 发现的 `totalRecordedDays` 未来日期口径不一致——mock 已排除未来日期，后端与契约 §2.12 未排除
+- **关键提示词**：「先修 #94 未来日期口径再合」
+- **代理做了什么**：
+  - `backend/src/modules/ledger/stats.ts`：`buildRecordingProgress` 的累计天数查询增加 `occurred_date <= today`（`todayShanghai()`），未来日期不计
+  - `docs/contracts/module2-interface-v1.md` §2.12：明确统计上界为 `Asia/Shanghai` 的今天，PATCH 补录的未来账单不计入成长天数
+  - `backend/test/m2/recording-progress.test.ts`：新增一条未来日期正常账单，断言累计天数仍为 2
+  - `frontend/src/mock/stats.ts`：注释明确「未来日期不计」，行为未变
+- **决策**：选择「未来日期不计入成长天数」，与 mock 现有行为和 `recent7` 的上界一致；不改字段形状与端点，属语义澄清
+- **验证**：`pnpm --filter @gduf/backend typecheck` 通过；`vitest run test/m2/recording-progress.test.ts` 通过 2 项；`pnpm --filter frontend typecheck` 通过；`vitest run app-query.test.ts app-recording-tree.test.ts` 通过 16 项；`pnpm --filter @gduf/backend lint` 通过
+- **人工审核**：待审核
+- **遗留问题**：#94 的 contract-change issue 仍未创建留痕；本条目只修口径，未改 #96 排期
+

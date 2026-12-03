@@ -163,7 +163,7 @@ const RECORDING_STAGES: readonly RecordingStage[] = [
   { level: 6, name: '星海', thresholdDays: 30 },
 ];
 
-/** 模拟累计记账进度；口径为正常已确认账单按发生日去重。 */
+/** 模拟累计记账进度；口径为正常已确认账单按发生日去重，未来日期不计。 */
 export function mockGetRecordingProgress(recentAnchor = DEMO_TODAY): RecordingProgress {
   const totalRecordedDays = new Set(
     getMockTransactions()

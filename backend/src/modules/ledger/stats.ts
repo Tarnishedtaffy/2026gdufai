@@ -385,15 +385,17 @@ export interface RecordingProgressResult {
   recent7: StatsBucket[];
 }
 
-/** 按契约 §2.12 计算累计记账天数与成长阶段；中性记录不计天数，void 一律排除。 */
+/** 按契约 §2.12 计算累计记账天数与成长阶段；中性记录不计天数，void 与未来日期一律排除。 */
 export function buildRecordingProgress(db: Db, userId: string): RecordingProgressResult {
+  const today = todayShanghai();
   const totalRecordedDays = (
     db
       .prepare(
         `SELECT COUNT(DISTINCT occurred_date) AS days FROM transactions
-          WHERE user_id = ? AND status = 'confirmed' AND entry_type = 'normal'`
+          WHERE user_id = ? AND status = 'confirmed' AND entry_type = 'normal'
+            AND occurred_date <= ?`
       )
-      .get(userId) as { days: number }
+      .get(userId, today) as { days: number }
   ).days;
 
   let stage: RecordingStage = RECORDING_STAGES[0]!;
@@ -410,7 +412,7 @@ export function buildRecordingProgress(db: Db, userId: string): RecordingProgres
   const week = buildStats(db, userId, { dimension: 'recent7', direction: 'all' });
   return {
     totalRecordedDays,
-    today: todayShanghai(),
+    today,
     stage,
     nextStage,
     daysToNextStage: nextStage === null ? null : nextStage.thresholdDays - totalRecordedDays,
