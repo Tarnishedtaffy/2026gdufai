@@ -126,3 +126,8 @@ it('未知商品词给出可用问法，而不是只提示类别不存在', () =
   expect(() => parseQuestion('这个月买火星石花了多少钱', MOCK_CATEGORIES, '2026-11-28'))
     .toThrow(/可以问/);
 });
+
+it('已移除的商品词不再回落到类别，改为给出可用问法', () => {
+  expect(() => parseQuestion('这个月买咖啡花了多少钱', MOCK_CATEGORIES, '2026-11-28'))
+    .toThrow(/可以问/);
+});

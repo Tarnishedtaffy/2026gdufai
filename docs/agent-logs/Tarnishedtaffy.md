@@ -409,3 +409,19 @@
 - **人工审核**：待审核
 - **遗留问题**：M2 契约复核记录仍待补；#96 的 v1.10 冻结不受影响
 
+### LOG-Tarnishedtaffy-20261203-04
+
+- **时间**：2026-12-03 17:05（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 契约 + 前端 / `docs/contract-v1.9-traceability`、`fix/fe-query-alias-cleanup` / #99、新 PR
+- **任务**：合并 v1.9 留痕文档 PR；按方案 A 清理 #94 的商品/商户别名
+- **关键提示词**：「这两个做完可以吧」「先出方案 再解决问题」（选择方案 A）
+- **代理做了什么**：
+  - 复核 #99 CI 与 mergeable 后 squash 合并，main 新增 `70770a2`
+  - `frontend/src/query.ts`：移除咖啡、外卖、火锅、烧烤、滴滴、超市、淘宝、京东、拼多多、衣服 10 个商品/商户/品牌别名；仅保留 #79 验收用的「奶茶」，注释标明随 #96 实现 PR 移除
+  - `frontend/app-query.test.ts`：新增「已移除的商品词不再回落到类别」用例
+- **决策**：方案 A——现在完成大部分清理，#79「买奶茶」保持类别合计不回归；奶茶待 #96 落地后与 keyword 一起移除；本次不涉及契约字段
+- **验证**：`pnpm --filter frontend typecheck` 通过；`vitest run app-query.test.ts` 通过 13 项
+- **人工审核**：待审核
+- **遗留问题**：奶茶别名与 M3 keyword 路由仍待 #96；#99 的 SUMMARY 条目待下次汇总合并
+
