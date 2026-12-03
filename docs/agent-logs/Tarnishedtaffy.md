@@ -361,3 +361,19 @@
 - **人工审核**：待审核
 - **遗留问题**：GitHub contract-change issue 尚未创建留痕；本次未做手机真机与真实 AI 端到端验收；PR 只提交不合并
 
+### LOG-Tarnishedtaffy-20261203-01
+
+- **时间**：2026-12-03 09:00（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + M3 + 前端 / `feat/m2-recording-progress` / #94
+- **任务**：按最新结论把 #94 的口语类别别名明确为 #96 keyword 查账上线前的辅助兜底，避免与 #96 主契约争夺“买奶茶”口径
+- **关键提示词**：「#94 只作为参考用 以 #96 为主」「弄清楚 #94 的作用再反馈」「按你的做」
+- **代理做了什么**：
+  - `frontend/src/query.ts`：把 `ALIASES` 拆成“通用类别词 / 商品商户品牌词”两组注释；明确商品别名仅在 #96 keyword 上线前兜底，#96 落地后移除或降级
+  - `frontend/app-query.test.ts`：把“买奶茶 → 餐饮”用例改名为“辅助兜底”，并注明 #96 落地后商品/商户词应优先走 keyword；断言仍保留 caveat“暂不支持按商品单独统计”
+  - PR #94 描述：调整为“记账成长进度为正式功能，口语别名仅为辅助兜底；主方案见 #96”
+- **决策**：#94 保留 v1.9 §2.12 记账成长进度；口语别名不改契约、不作为 #96 验收基线；#96 仍为主契约，keyword 上线后商品/商户词优先走 keyword
+- **验证**：`npx -y pnpm@12.21.0 install --frozen-lockfile` 成功；`npx -y pnpm@12.21.0 --filter frontend typecheck` 通过；`npx -y pnpm@12.21.0 --filter frontend exec vitest run app-query.test.ts` 通过 12 项。改动仅注释、测试名与 PR 描述，未改行为
+- **人工审核**：待审核
+- **遗留问题**：#96 冻结后需在 #94 或后续 PR 移除/降级商品/商户别名；#97 继续跟踪 #96 的实现风险
+

@@ -111,7 +111,8 @@ it('仅有语法助词时，查询整段周期的收支合计', () => {
   expect(plan.query).toEqual({ dimension: 'month', month: '2026-11', direction: 'expense' });
 });
 
-it('口语商品词回落到预设类别，并明确暂不支持按商品单独统计', () => {
+// 辅助兜底：仅覆盖 #96 keyword 上线前的过渡行为；#96 落地后商品/商户词应优先走 keyword。
+it('辅助兜底：口语商品词暂回落到预设类别，并明确暂不支持按商品单独统计', () => {
   const plan = parseQuestion('这个月买奶茶花了多少钱', MOCK_CATEGORIES, '2026-11-28');
   expect(plan.query).toEqual({ dimension: 'month', month: '2026-11', direction: 'expense', categoryIds: [1] });
   expect(plan.caveat).toContain('餐饮');
