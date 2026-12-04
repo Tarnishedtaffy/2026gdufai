@@ -466,3 +466,18 @@
 - **遗留问题**：`deviceNowIso` 将主设备本地时间直接标注为 `+08:00`，设备切到非东八区时区时需复核；`mobile /transactions` 星图悬浮星标长文案在 390px 仍会在容器右缘内裁切（无页面溢出）
 
 
+### LOG-Tarnishedtaffy-20261204-04
+
+- **时间**：2026-12-04 17:55（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (XHigh)
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：针对登录弹窗排版拥挤问题先产出 5 套候选 UI 样板对照，经确认后按「方案 A · 双栏星图」重构 `AuthHarnessModal.vue`
+- **关键提示词**：「登录界面太丑排版不美观，先找几个样例模板给我看」「参考方案 A 先跑一版看看效果」「先放到本地仓库里面」
+- **代理做了什么**：
+  - `frontend/src/components/AuthHarnessModal.vue`：重构为桌面端 5:7 双栏星图布局（左栏深空星云渐变 + 旋转星轨 SVG + 品牌与内存安全说明，右栏精简顶栏、圆形关闭按钮、分段切换、内嵌显隐眼图标输入框及「主按钮 / 分割线 / 免密直连」分层操作区），移动端 `<= 767px` 自动切换紧凑单栏并保留 16px 防缩放字号与底部提示；全文件控制在 200 行以内并完整保留 `#api-access-form`、`#api-access-token`、`#harness-demo-nick`、`清除令牌` 等单测契约
+  - `docs/agent-logs/Tarnishedtaffy.md`：追加本条会话日志
+- **决策**：先提供 5 套交互式样板对照并经用户选定「方案 A · 双栏星图」再落地代码；为避免切换「服务令牌 / 本地演示」标签时弹窗高度跳动，桌面端固定 `min-height: 28.5rem`；纯前端视觉与布局改造，不修改后端、契约或鉴权逻辑；按 `bugtest.test.ts` 静态门禁将单文件行数控制在 200 行内
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全过（backend 39 文件 395 项、frontend 30 文件 160 项，含 `bugtest.test.ts` 单文件 ≤ 200 行门禁）；`pnpm --filter frontend build` 成功（173 modules，`index.js` 297.14 kB / `index.css` 86.64 kB）；本地 Vite 无头 Edge 桌面端（`1280×800`）与移动端（`390×844`，`scrollWidth === innerWidth === 390`）实机截图自检通过
+- **人工审核**：待审核（已按要求先提交至本地仓库，未推送远端）
+- **遗留问题**：尚未执行 `git push` 或发起 PR，待后续确认推送时机
+
