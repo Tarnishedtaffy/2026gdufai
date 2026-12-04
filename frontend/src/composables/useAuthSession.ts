@@ -124,6 +124,10 @@ export function useAuthSession() {
     const trimmed = rawToken.trim();
     if (!trimmed) return { ok: false, error: '请输入部署者提供的访问令牌，或使用免密直连。' };
     try {
+      // Cookie 会话优先于 Bearer；切换令牌前必须先注销，否则错误令牌会被旧 Cookie 放行。
+      if (!isMock.value && authMode.value === 'cookie') {
+        await logoutSessionApi();
+      }
       setAccessToken(trimmed);
       if (!isMock.value) await getCategories();
       authenticated.value = true; authMode.value = 'token'; ready.value = true;

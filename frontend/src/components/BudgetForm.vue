@@ -24,9 +24,9 @@ const expenseCategories = computed(() => props.categories.filter(c => c.kind ===
 function validateThreshold(enabled: boolean, raw: string): { valid: boolean; value: number | null; error: string | null } {
   if (!enabled) return { valid: true, value: null, error: null };
   const text = raw.trim().replace(/[%％]$/, '');
-  if (!/^\d+$/.test(text)) return { valid: false, value: null, error: '阈值须为 0–100 的整数' };
+  if (!/^\d+$/.test(text)) return { valid: false, value: null, error: '阈值须为 0–200 的整数' };
   const n = Number(text);
-  if (!Number.isSafeInteger(n) || n < 0 || n > 100) return { valid: false, value: null, error: '阈值必须在 0–100 之间' };
+  if (!Number.isSafeInteger(n) || n < 0 || n > 200) return { valid: false, value: null, error: '阈值必须在 0–200 之间' };
   return { valid: true, value: n, error: null };
 }
 
@@ -68,7 +68,7 @@ async function submit(): Promise<void> {
   const rawList = [...extraThresholds.value];
   if (earlyCheck.value.value !== null && earlyCheck.value.value > 0) rawList.push(earlyCheck.value.value);
   if (fullCheck.value.value !== null && fullCheck.value.value > 0) rawList.push(fullCheck.value.value);
-  const alertThresholds = [...new Set(rawList.filter(v => v >= 1 && v <= 100))].sort((a, b) => a - b).slice(0, 5);
+  const alertThresholds = [...new Set(rawList.filter(v => v >= 1 && v <= 200))].sort((a, b) => a - b).slice(0, 5);
   saving.value = true;
   try {
     await putBudget({ month: props.month, scope: formScope.value, categoryId: formScope.value === 'total' ? null : formCategoryId.value, amountCents: cents, alertThresholds });
@@ -143,7 +143,7 @@ watch(() => props.categories, () => {
           <span>提前提醒阈值</span>
         </label>
         <div class="pct-input-wrap">
-          <input id="budget-early-threshold" v-model="earlyInput" type="number" min="0" max="100" step="1" :disabled="!earlyEnabled" aria-label="提前提醒阈值百分比" />
+          <input id="budget-early-threshold" v-model="earlyInput" type="number" min="0" max="200" step="1" :disabled="!earlyEnabled" aria-label="提前提醒阈值百分比" />
           <span>%</span>
         </div>
       </div>
@@ -153,13 +153,13 @@ watch(() => props.categories, () => {
           <span>用完提醒阈值</span>
         </label>
         <div class="pct-input-wrap">
-          <input id="budget-full-threshold" v-model="fullInput" type="number" min="0" max="100" step="1" :disabled="!fullEnabled" aria-label="用完提醒阈值百分比" />
+          <input id="budget-full-threshold" v-model="fullInput" type="number" min="0" max="200" step="1" :disabled="!fullEnabled" aria-label="用完提醒阈值百分比" />
           <span>%</span>
         </div>
       </div>
       <p v-if="extraThresholds.length > 0" class="field-help">已保留历史附加阈值：{{ extraThresholds.map(v => `${v}%`).join(' / ') }}</p>
-      <p v-if="hasZeroHint" class="field-help">0% 表示关闭该项提醒；输入范围为 0–100 整数。</p>
-      <p v-else class="field-help">支持直接修改 0–100 整数；取消勾选或设为 0 可关闭对应提醒。</p>
+      <p v-if="hasZeroHint" class="field-help">0% 表示关闭该项提醒；输入范围为 0–200 整数。</p>
+      <p v-else class="field-help">支持直接修改 0–200 整数；取消勾选或设为 0 可关闭对应提醒。</p>
     </div>
 
     <p v-if="amountError || thresholdError || actionError" class="form-error" role="alert">{{ amountError ?? thresholdError ?? actionError }}</p>

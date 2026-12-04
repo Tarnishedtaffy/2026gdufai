@@ -102,6 +102,16 @@ it('P4：悬浮窗口对话状态跨路由无缝保留，进入 /assistant 自�
   }
 });
 
+it('切号时 resetAll 清空全部线程与当前消息', () => {
+  const chat = createAssistantChat(() => {});
+  chat.newThread();
+  expect(chat.sessions.value.length).toBe(2);
+  chat.resetAll();
+  expect(chat.sessions.value).toHaveLength(1);
+  expect(chat.messages.value).toHaveLength(1);
+  expect(chat.activeSessionId.value).toBe(chat.sessions.value[0]!.id);
+});
+
 it('P4：清空会话后，未完成的查账结果不会写回新一轮对话', async () => {
   let resolveStats!: (value: Awaited<ReturnType<typeof getStats>>) => void;
   vi.mocked(getStats).mockImplementation(() => new Promise(resolve => { resolveStats = resolve; }));

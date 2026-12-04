@@ -60,6 +60,42 @@ it('DeepSeek Harness 支持 /?auth=login 唤起、Token 校验（200 放行 / 40
   }
 });
 
+it('Cookie 会话下切换令牌必须先注销，错误令牌不能被旧 Cookie 放行', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  const calls: string[] = [];
+  const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes('/api/auth/login')) {
+      return Response.json({
+        user: { id: 'u_cookie', username: 'cookie-user', nickname: 'Cookie 用户', role: 'user' },
+        sessionId: 'sess-1',
+        method: 'cookie',
+      });
+    }
+    if (target.includes('/api/auth/logout')) return Response.json({ ok: true });
+    if (target.includes('/api/categories')) {
+      const auth = new Headers(init?.headers).get('Authorization');
+      if (auth === 'Bearer bad-token') {
+        return Response.json({ error: { code: 'UNAUTHORIZED', message: '无效令牌' } }, { status: 401 });
+      }
+      return Response.json([]);
+    }
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+
+  const auth = useAuthSession();
+  const login = await auth.loginWithPassword('cookie-user', 'password123');
+  expect(login.ok).toBe(true);
+  expect(auth.authMode.value).toBe('cookie');
+
+  const switched = await auth.loginWithToken('bad-token');
+  expect(switched.ok).toBe(false);
+  expect(calls.some(url => url.includes('/api/auth/logout'))).toBe(true);
+  expect(getAccessToken()).toBe('');
+});
+
 it('AI 对话：Mock 模式输入“中午吃饭花了 20 块”生成内联可编辑草稿，附件上传可触发识别', async () => {
   vi.stubEnv('VITE_USE_MOCK', 'true');
   const mounted = await mountApp('/');

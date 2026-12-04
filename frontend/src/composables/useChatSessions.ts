@@ -57,5 +57,14 @@ export function useChatSessions(createWelcome: () => AssistantMessage) {
     return null;
   }
 
-  return { sessions, activeSessionId, syncActive, createThread, selectThread, deleteThread };
+  /** 账号切换时清空全部线程，避免上一个账号的对话被下一个账号看到。 */
+  function resetAll(): AssistantMessage[] {
+    const id = `thread-${Date.now()}-reset`;
+    const initial = [createWelcome()];
+    sessions.value = [{ id, title: '新对话', messages: initial }];
+    activeSessionId.value = id;
+    return [...initial];
+  }
+
+  return { sessions, activeSessionId, syncActive, createThread, selectThread, deleteThread, resetAll };
 }

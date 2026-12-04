@@ -61,6 +61,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('编辑历史预算时保留 101–200 的附加阈值', async () => {
+  const mounted = mountUi(BudgetForm, {
+    month: '2026-11',
+    categories,
+    editing: { ...novemberBudget, alertThresholds: [120, 200] },
+  });
+  try {
+    await settle();
+    const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
+    await dispatch(form, 'submit');
+    await settle();
+    expect(putBudget).toHaveBeenCalledWith(
+      expect.objectContaining({ alertThresholds: [120, 200] })
+    );
+  } finally {
+    mounted.unmount();
+  }
+});
+
 it('切换月份时退出编辑态，不会把旧预算保存到新月份', async () => {
   const mounted = mountUi(BudgetView, {});
   try {
@@ -88,7 +107,7 @@ it('切换月份时退出编辑态，不会把旧预算保存到新月份', asyn
   }
 });
 
-it('校验预算金额与内联 0–100 阈值，非法输入实时置灰，0 表示关闭提醒', async () => {
+it('校验预算金额与内联 0–200 阈值，非法输入实时置灰，0 表示关闭提醒', async () => {
   const mounted = mountUi(BudgetForm, { month: '2026-11', categories, editing: null });
   try {
     const form = allNodes(mounted.root).find((node) => node.kind === 'form')!;
@@ -104,10 +123,12 @@ it('校验预算金额与内联 0–100 阈值，非法输入实时置灰，0 �
     await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '1200.50');
     expect(submitBtn.props.disabled).toBe(false);
 
-    // 输入非法阈值 > 100 时按钮实时置灰并显示报错
+    // 101–200 现在是合法阈值，> 200 才置灰
     await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '150');
+    expect(submitBtn.props.disabled).toBe(false);
+    await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '201');
     expect(submitBtn.props.disabled).toBe(true);
-    expect(visibleText(mounted.root)).toContain('0–100');
+    expect(visibleText(mounted.root)).toContain('0–200');
 
     await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '75');
     await dispatch(findNode(mounted.root, 'budget-full-threshold'), 'input', '100');

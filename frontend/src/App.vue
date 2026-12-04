@@ -25,7 +25,8 @@ const openAccessPanel = () => {
   auth.openLogin(auth.authRequired.value ? 'login' : 'token');
 };
 provide('openAccessPanel', openAccessPanel);
-provide(assistantChatKey, createAssistantChat(openAccessPanel));
+const assistantChat = createAssistantChat(openAccessPanel);
+provide(assistantChatKey, assistantChat);
 
 onMounted(() => {
   if (!auth.isMock.value && typeof window !== 'undefined') void auth.bootstrap();
@@ -39,7 +40,10 @@ const hideFloatWindow = computed(() => route.path === '/');
 const keepAuthMounted = computed(() => !auth.isMock.value && route.meta.requiresApi !== false);
 
 watch(() => auth.currentUserId.value, (next, prev) => {
-  if (prev && next && next !== prev) resetCaptureForAccountSwitch();
+  if (prev && next && next !== prev) {
+    resetCaptureForAccountSwitch();
+    assistantChat.resetAll();
+  }
 });
 
 watch(() => route.query.auth, (mode) => {

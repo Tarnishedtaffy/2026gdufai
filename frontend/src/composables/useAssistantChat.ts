@@ -25,7 +25,9 @@ export interface AssistantChatSession {
   send: (preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean) => Promise<void>;
   sendAttachment: (file: File, caption?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean) => Promise<void>;
   newThread: () => void; selectThread: (id: string) => void; deleteThread: (id: string) => void;
-  reset: () => void; abort: () => void;
+  reset: () => void;
+  resetAll: () => void;
+  abort: () => void;
 }
 export const assistantChatKey: InjectionKey<AssistantChatSession> = Symbol('assistantChat');
 
@@ -33,9 +35,23 @@ const isValidDraftList = (v: unknown): v is CaptureDraft[] =>
   Array.isArray(v) && v.length > 0 && v.every(i => typeof i === 'object' && i !== null
     && typeof (i as CaptureDraft).rawText === 'string' && ((i as CaptureDraft).amount === null || typeof (i as CaptureDraft).amount === 'number'));
 
-const buildChatHistory = (list: readonly AssistantMessage[]): AssistantChatTurn[] =>
+const MAX_HISTORY_CONTENT = 1000;
+
+/** 与后端 messages[i].content ≤ 1000（JS length / UTF-16 码元）的限制保持一致。 */
+export function clampChatContent(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_HISTORY_CONTENT) return trimmed;
+  let out = '';
+  for (const char of trimmed) {
+    if (out.length + char.length > MAX_HISTORY_CONTENT) break;
+    out += char;
+  }
+  return out;
+}
+
+export const buildChatHistory = (list: readonly AssistantMessage[]): AssistantChatTurn[] =>
   list.filter(i => i.id !== 'welcome' && i.kind !== 'error' && i.text.trim() !== '').slice(-12)
-    .map(i => ({ role: i.role, content: i.text.trim() }));
+    .map(i => ({ role: i.role, content: clampChatContent(i.text) }));
 
 export function createAssistantChat(
   openAccessPanel: () => void,
@@ -130,10 +146,11 @@ export function createAssistantChat(
   const selectThread = (id: string) => swapMessages(threadStore.selectThread(id));
   const deleteThread = (id: string) => swapMessages(threadStore.deleteThread(id));
   const reset = () => { cancel(); input.value = ''; messages.value = [makeWelcome()]; threadStore.syncActive(messages.value); };
+  const resetAll = () => { cancel(); input.value = ''; messages.value = threadStore.resetAll(); };
 
   return {
     isMock, mode, input, busy, messages, sessions: threadStore.sessions, activeSessionId: threadStore.activeSessionId,
-    send, sendAttachment, newThread, selectThread, deleteThread, reset, abort: cancel,
+    send, sendAttachment, newThread, selectThread, deleteThread, reset, resetAll, abort: cancel,
   };
 }
 

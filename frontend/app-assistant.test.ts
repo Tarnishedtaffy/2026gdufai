@@ -7,6 +7,7 @@ import { sendAssistantChat } from './src/api/assistant';
 import { MOCK_CATEGORIES } from './src/mock/data';
 import { mockGetStats } from './src/mock/stats';
 import HomeView from './src/views/HomeView.vue';
+import { buildChatHistory, clampChatContent } from './src/composables/useAssistantChat';
 import { allNodes, dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
@@ -33,6 +34,20 @@ afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+it('发送给后端的历史消息按 1000 字符截断', () => {
+  const long = '字'.repeat(1500);
+  expect(clampChatContent(long)).toHaveLength(1000);
+  const emoji = '😀'.repeat(800);
+  const clampedEmoji = clampChatContent(emoji);
+  expect(clampedEmoji.length).toBeLessThanOrEqual(1000);
+  expect(clampedEmoji.endsWith('\uD83D')).toBe(false);
+  const history = buildChatHistory([
+    { id: 'm1', role: 'assistant', kind: 'answer', text: long },
+  ]);
+  expect(history).toHaveLength(1);
+  expect(history[0]!.content).toHaveLength(1000);
 });
 
 it('自然语言查账走 planLedgerQuery：类别走 getStats，商品词走 listTransactions(keyword)', async () => {
