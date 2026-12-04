@@ -23,7 +23,7 @@
 
 - **多用户 Cookie 会话（v1.12 扩展）**：
   - 支持基于 `auth_accounts`（Node 原生 `scrypt` 加盐哈希，独立于 `users` 表）与 `auth_sessions`（SQLite 持久化会话表）的账号密码注册/登录，登录后签发 `HttpOnly; SameSite=Lax` Cookie（`qimiao_session`），所有读/写/AI 对话工具均按当前已认证 `userId` 严格隔离，且仅增不删地兼容以下既有规则；
-  - Cookie 会话下的入站记账 `idempotencyKey` 在服务端按 `${userId}::${idempotencyKey}` 进行隔离命名空间化，避免跨用户撞唯一索引。
+  - 所有认证方式下的入站记账 `idempotencyKey` 均在服务端按 `${userId}::${idempotencyKey}` 进行隔离命名空间化，避免跨用户撞唯一索引及 Cookie/Bearer 切换时重复入库。
 - **向后兼容 Bearer / 开发模式（v1.2 基线）**：
   - `APP_AUTH_TOKEN` 非空且不等于 `change-me` 时，仍可通过 `Authorization: Bearer <token>` 访问，作用域固定为 `DEMO_USER_ID`（默认 `u_001`）；
   - 入站记录的 `userId` 必须等于当前鉴权会话用户（多用户模式下为登录用户 `id`，Bearer / 开发模式下为 `DEMO_USER_ID`），否则整批返回 `INVALID_BATCH`（`field: records[i].userId`）；
@@ -731,7 +731,7 @@ POST /api/transactions/tx_xxx/void
 | 方法 | 路径 | 权限 | 成功码 | 说明 |
 |---|---|---|---|---|
 | GET | `/api/auth/status` | 公开 | 200 | 查询是否开启门禁、是否允许注册、当前登录方式与用户信息 |
-| POST | `/api/auth/register` | 公开 | 201 | 注册新用户（首个账号自动为 `admin`，其余为 `user`）并写入 `qimiao_session` Cookie |
+| POST | `/api/auth/register` | 公开 | 201 | 注册新用户（未预置管理员且开放注册时，首个账号自动为 `admin`，其余为 `user`）并写入 `qimiao_session` Cookie |
 | POST | `/api/auth/login` | 公开 | 200 | 校验用户名/密码（含失败滑窗限流）并写入持久化会话 Cookie |
 | POST | `/api/auth/logout` | 公开 | 200 | 吊销当前 Cookie 对应服务端会话并清除浏览器 Cookie |
 | GET | `/api/auth/sessions` | 需鉴权 | 200 | 列出当前账号全部活跃设备会话（含 `isCurrent` 标识） |
@@ -815,7 +815,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.10**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.12**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
