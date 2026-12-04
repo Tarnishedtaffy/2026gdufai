@@ -52,7 +52,8 @@ it('P4：二级页渲染悬浮触发按钮，展开/收起（hidden 保活）与
     expect(trigger).toBeDefined();
     await dispatch(trigger, 'click');
     expect(dialog.props.hidden).toBe(false);
-    expect(visibleText(dialog)).toContain('问问其喵');
+    expect(visibleText(dialog)).toContain('问问 AI');
+    expect(visibleText(dialog)).not.toContain('问问其喵');
     expect(findNode(dialog, 'assistant-float-input')).toBeDefined();
 
     for (const cb of winListeners.keydown ?? []) cb({ key: 'Escape' });
@@ -70,17 +71,14 @@ it('P4：二级页渲染悬浮触发按钮，展开/收起（hidden 保活）与
   }
 });
 
-it('P4：悬浮窗口对话状态跨路由无缝保留，进入 /assistant 隐藏悬浮入口且支持独立新窗口模式', async () => {
+it('P4：悬浮窗口对话状态跨路由无缝保留，进入 /assistant 自动回首页并保留同会话内容', async () => {
   const mounted = await mountApp('/transactions');
   try {
     const trigger = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))!;
     await dispatch(trigger, 'click');
 
     const floatDialog = findNode(mounted.root, 'assistant-float-dialog');
-    const popoutLink = allNodes(floatDialog).find(n => n.kind === 'a' && visibleText(n).includes('新窗口'))!;
-    expect(popoutLink.props.href).toBe('/assistant?window=standalone');
-    expect(popoutLink.props.target).toBe('_blank');
-    expect(popoutLink.props.rel).toBe('noopener noreferrer');
+    expect(allNodes(floatDialog).some(n => n.kind === 'a' && visibleText(n).includes('新窗口'))).toBe(false);
 
     const input = findNode(floatDialog, 'assistant-float-input');
     const form = allNodes(floatDialog).find(n => n.kind === 'form')!;
@@ -95,18 +93,10 @@ it('P4：悬浮窗口对话状态跨路由无缝保留，进入 /assistant 隐�
 
     await mounted.router.push('/assistant');
     await nextTick();
+    expect(mounted.router.currentRoute.value.path).toBe('/');
     expect(allNodes(mounted.root).some(n => n.props.id === 'assistant-float-dialog')).toBe(false);
     expect(allNodes(mounted.root).some(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))).toBe(false);
     expect(visibleText(mounted.root)).toContain('上个月餐饮支出为');
-    const pagePopout = allNodes(mounted.root).find(n => n.kind === 'a' && visibleText(n).includes('独立新窗口打开'))!;
-    expect(pagePopout.props.href).toBe('/assistant?window=standalone');
-    expect(pagePopout.props.target).toBe('_blank');
-
-    await mounted.router.push('/assistant?window=standalone');
-    await nextTick();
-    expect(allNodes(mounted.root).some(n => n.kind === 'header' && n.props.class === 'nav-bar')).toBe(false);
-    expect(visibleText(mounted.root)).toContain('独立对话窗口');
-    expect(visibleText(mounted.root)).toContain('返回主应用');
   } finally {
     mounted.unmount();
   }
@@ -128,12 +118,13 @@ it('P4：清空会话后，未完成的查账结果不会写回新一轮对话',
 it('P4 新增与改造源码满足 <= 185 行及零 fetch/外链/v-html 门禁', () => {
   const files = [
     'src/App.vue',
-    'src/views/AssistantView.vue',
+    'src/components/AppNav.vue',
     'src/components/AssistantFloatWindow.vue',
     'src/composables/useAssistantChat.ts',
     'src/components/chat/ChatComposer.vue',
     'src/components/chat/ChatMessageStream.vue',
     'src/components/chat/ChatInlineDraftCard.vue',
+    'src/components/chat/inline-draft-state.ts',
   ];
   for (const rel of files) {
     const code = readFileSync(join(process.cwd(), rel), 'utf8');

@@ -1,81 +1,63 @@
 <script setup lang="ts">
-import { inject, reactive, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { routerKey } from 'vue-router';
-import type { CaptureDraft, CaptureResult } from '@gduf/capture-flow';
+import type { CaptureDraft } from '@gduf/capture-flow';
 import { importBatch } from '../../api/index';
-import { getDemoUserId } from '../../api/request';
+import { useAuthSession } from '../../composables/useAuthSession';
 import { useCategories } from '../../composables/useCategories';
 import { captureContextKey, useCaptureFlow } from '../../composables/useCaptureFlow';
 import type { PatchedTransaction, TransactionItem } from '../../types/contract';
-import { deviceDateTimeLocal, deviceNowIso, parseDateTime, toDatetimeLocal } from '../../utils/datetime';
-import { centsToYuanNumber, yuanToCents } from '../../utils/money';
+import { deviceDateTimeLocal, subscribeDeviceDateRefresh } from '../../utils/datetime';
 import TransactionEditDialog from '../transactions/TransactionEditDialog.vue';
+import {
+  applyPatchedInlineRow, buildInlineEditTx, buildInlineImportBatch,
+  createInlineDraftStates, formatInlineFeedbackError, toPendingCaptureDrafts, type InlineDraftItemState,
+} from './inline-draft-state';
 
-const props = defineProps<{ drafts: CaptureDraft[] }>();
+const props = defineProps<{ drafts: CaptureDraft[]; states?: InlineDraftItemState[]; messageId?: string }>();
 const router = inject(routerKey, null);
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const hasProvider = inject(captureContextKey, null);
 const captureFlow = hasProvider ? useCaptureFlow() : null;
+const auth = useAuthSession();
 const { categories, loadCategories } = useCategories();
 
-interface EditableDraftRow {
-  rawText: string; amount: string; merchant: string; occurredAt: string;
-  direction: CaptureDraft['direction']; modality: CaptureDraft['modality']; sourceRef: string | null;
-  saving: boolean; error: string | null; result: CaptureResult | null; voided: boolean;
-}
-
-const rows = reactive<EditableDraftRow[]>([]);
+const localRows = reactive<InlineDraftItemState[]>([]);
+const rows = computed(() => props.states ?? localRows);
+const hasPending = computed(() => rows.value.some(r => r.result?.status !== 'confirmed' && r.result?.status !== 'duplicate'));
 const editTarget = ref<{ idx: number; tx: TransactionItem } | null>(null);
 
-watch(() => props.drafts, (list) => {
-  rows.splice(0, rows.length, ...list.map(d => ({
-    rawText: d.rawText, amount: d.amount === null ? '' : String(d.amount),
-    merchant: d.merchant ?? '', occurredAt: toDatetimeLocal(d.occurredAt) || deviceDateTimeLocal(),
-    direction: d.direction, modality: d.modality, sourceRef: d.sourceRef,
-    saving: false, error: null, result: null, voided: false,
-  })));
+watch(() => [props.states, props.drafts, props.messageId] as const, ([ext, list, msgId]) => {
+  if (!ext) localRows.splice(0, localRows.length, ...createInlineDraftStates(msgId ?? 'local', list));
 }, { immediate: true });
 
-async function confirmOne(idx: number): Promise<void> {
-  const row = rows[idx];
-  if (!row || row.saving || row.result?.status === 'confirmed') return;
+const syncUntouchedTimes = () => {
+  const nowStr = deviceDateTimeLocal();
+  for (const r of rows.value) {
+    if (!r.occurredAtTouched && r.result?.status !== 'confirmed' && r.result?.status !== 'duplicate') r.occurredAt = nowStr;
+  }
+};
+const stopClockSync = subscribeDeviceDateRefresh(syncUntouchedTimes);
+onBeforeUnmount(stopClockSync);
+
+function fillNow(row: InlineDraftItemState): void {
+  row.occurredAt = deviceDateTimeLocal();
+  row.occurredAtTouched = true;
   row.error = null;
-  const rawAmt = row.amount.trim();
-  if (!rawAmt || !/^\d+(?:\.\d{1,2})?$/.test(rawAmt)) { row.error = '请填写有效的正数金额（元）。'; return; }
-  const cents = yuanToCents(rawAmt);
-  if (cents === null || cents <= 0 || !Number.isSafeInteger(cents)) { row.error = '金额须大于 0。'; return; }
-  const time = parseDateTime(row.occurredAt);
-  if (time.error) { row.error = time.error; return; }
-  if (!row.direction) { row.error = '请选择收支方向。'; return; }
+}
+
+async function confirmOne(idx: number): Promise<void> {
+  const row = rows.value[idx];
+  if (!row || row.saving || row.result?.status === 'confirmed' || row.result?.status === 'duplicate') return;
+  row.error = null;
+  const built = buildInlineImportBatch(row, auth.currentUserId.value);
+  if (!built.batch) { row.error = built.error ?? '请核对草稿信息。'; return; }
   row.saving = true;
   try {
-    const sentAt = deviceNowIso();
-    const recordId = `r_chat_${crypto.randomUUID()}`;
-    const res = await importBatch({
-      version: 1,
-      batchId: `b_chat_${crypto.randomUUID()}`,
-      sentAt,
-      records: [{
-        recordId,
-        userId: getDemoUserId(),
-        direction: row.direction,
-        amount: centsToYuanNumber(cents),
-        merchant: row.merchant.trim() || null,
-        occurredAt: time.value ?? sentAt,
-        chatAt: sentAt,
-        rawText: row.rawText.trim() || '对话记账',
-        modality: row.modality,
-        sourceRef: row.sourceRef,
-        confidence: null,
-        idempotencyKey: `chat:${recordId}`,
-      }],
-    });
-    const first = res.results[0];
+    const first = (await importBatch(built.batch)).results[0];
     if (!first) throw new Error('未返回入库回执。');
     row.result = first;
-    if (first.status !== 'confirmed' && first.status !== 'duplicate') {
-      row.error = '信息仍不完整，请核对金额/方向或前往核对台处理。';
-    }
+    if (first.status !== 'confirmed' && first.status !== 'duplicate') row.error = formatInlineFeedbackError(first);
   } catch (err: unknown) {
     if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') openAccessPanel();
     row.error = err instanceof Error ? err.message : '入库失败，请重试。';
@@ -83,50 +65,27 @@ async function confirmOne(idx: number): Promise<void> {
 }
 
 async function openEdit(idx: number): Promise<void> {
-  const row = rows[idx];
-  if (!row?.result?.transactionId) return;
+  const row = rows.value[idx];
+  const tx = row ? buildInlineEditTx(row) : null;
+  if (!tx) return;
   await loadCategories();
-  const cents = yuanToCents(row.amount.trim()) ?? 100;
-  const iso = row.result.occurredAt ?? parseDateTime(row.occurredAt).value ?? deviceNowIso();
-  editTarget.value = {
-    idx,
-    tx: {
-      id: row.result.transactionId,
-      direction: row.result.direction ?? row.direction ?? 'expense',
-      amountCents: cents,
-      merchant: row.merchant.trim() || null,
-      rawText: row.rawText,
-      occurredAt: iso,
-      occurredDate: iso.slice(0, 10),
-      category: row.result.category ? { ...row.result.category, color: '#a5b4fc', icon: 'tag' } : null,
-      categoryConfidence: null,
-      sourceModality: row.modality,
-      sourceRef: row.sourceRef,
-      status: 'confirmed',
-      anomalyFlag: null,
-    },
-  };
+  editTarget.value = { idx, tx };
 }
 
 function onPatched(updated: PatchedTransaction): void {
-  if (!editTarget.value) return;
-  const row = rows[editTarget.value.idx];
-  if (!row) return;
-  row.merchant = updated.merchant ?? '';
-  row.amount = String(centsToYuanNumber(updated.amountCents) ?? '');
-  row.direction = updated.direction;
-  row.occurredAt = toDatetimeLocal(updated.occurredAt);
-  if (row.result) row.result = { ...row.result, direction: updated.direction, occurredAt: updated.occurredAt, category: updated.category };
+  const row = editTarget.value ? rows.value[editTarget.value.idx] : undefined;
+  if (row) applyPatchedInlineRow(row, updated);
 }
 
 function onVoided(): void {
   if (!editTarget.value) return;
-  const row = rows[editTarget.value.idx];
+  const row = rows.value[editTarget.value.idx];
   if (row) row.voided = true;
 }
 
 function goCapturePage(): void {
-  captureFlow?.prepare(props.drafts);
+  const pending = toPendingCaptureDrafts(rows.value);
+  if (pending.length) captureFlow?.prepare(pending);
   void router?.push('/capture');
 }
 </script>
@@ -148,7 +107,10 @@ function goCapturePage(): void {
             <select v-model="row.direction"><option :value="null">未知</option><option value="expense">支出</option><option value="income">收入</option></select>
           </label>
           <label><span>商户</span><input v-model="row.merchant" placeholder="商户名称" /></label>
-          <label><span>时间</span><input v-model="row.occurredAt" type="datetime-local" /></label>
+          <label>
+            <span class="time-label">时间 <button type="button" class="now-btn" @click="fillNow(row)">设为此刻</button></span>
+            <input v-model="row.occurredAt" type="datetime-local" @input="row.occurredAtTouched = true" @change="row.occurredAtTouched = true" />
+          </label>
           <label class="span-2"><span>备注/原文</span><input v-model="row.rawText" /></label>
         </div>
         <p v-if="row.error" class="draft-err" role="alert">{{ row.error }}</p>
@@ -157,7 +119,7 @@ function goCapturePage(): void {
         </div>
       </template>
     </div>
-    <a href="/capture" class="draft-link" @click.prevent="goCapturePage">前往智能记账核对并提交 →</a>
+    <a v-if="hasPending" href="/capture" class="draft-link" @click.prevent="goCapturePage">前往智能记账核对并提交 →</a>
     <TransactionEditDialog :open="editTarget !== null" :transaction="editTarget?.tx ?? null" :categories="categories" @close="editTarget = null" @saved="onPatched" @voided="onVoided" />
   </div>
 </template>
@@ -167,6 +129,8 @@ function goCapturePage(): void {
 .draft-item { padding: 10px; border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.03); border: var(--border-width) solid rgba(244, 242, 255, 0.12); display: flex; flex-direction: column; gap: 8px; }
 .draft-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .draft-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--cosmos-slate); min-width: 0; }
+.time-label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.now-btn { padding: 0 6px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(199, 231, 255, 0.25); background: rgba(165, 180, 252, 0.12); color: var(--cosmos-ice); font: inherit; font-size: 10px; cursor: pointer; }
 .draft-grid .span-2 { grid-column: 1 / -1; }
 .draft-grid input, .draft-grid select { width: 100%; min-height: 34px; min-width: 0; padding: 4px 8px; border-radius: var(--radius-sm); border: var(--border-width) solid var(--color-border); background: var(--color-input-bg); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); }
 .draft-actions, .confirmed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

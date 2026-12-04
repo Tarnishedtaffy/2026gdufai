@@ -81,8 +81,8 @@ function fillDeviceNow(): void {
         </label>
         <label :for="`draft-merchant-${index}`">商户（未知留空）<input :id="`draft-merchant-${index}`" v-model="merchant" @input="change('merchant')" /></label>
         <label :for="`draft-time-${index}`">
-          <span class="time-head">发生日期与时间（默认主设备日期）<button v-if="editable" type="button" class="now-chip" @click="fillDeviceNow">设为此刻</button></span>
-          <input :id="`draft-time-${index}`" v-model="occurredAt" type="datetime-local" step="1" @input="change('occurredAt')" />
+          <span class="time-head">发生日期与时间（默认登录设备时间）<button v-if="editable" type="button" class="now-chip" @click="fillDeviceNow">设为此刻</button></span>
+          <input :id="`draft-time-${index}`" v-model="occurredAt" type="datetime-local" step="1" @input="change('occurredAt')" @change="change('occurredAt')" />
         </label>
         <label :for="`draft-raw-${index}`" class="span-2">原始文本 / 备注<input :id="`draft-raw-${index}`" v-model="rawText" @input="change('rawText')" /></label>
       </div>

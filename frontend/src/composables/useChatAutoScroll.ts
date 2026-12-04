@@ -33,6 +33,12 @@ export function useChatAutoScroll(containerRef: Ref<HTMLElement | null>) {
     isAtBottom.value = true;
     showScrollBottom.value = false;
     lastScrollTop = el.scrollTop;
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        const cur = containerRef.value;
+        if (cur && isAtBottom.value) { cur.scrollTop = cur.scrollHeight; lastScrollTop = cur.scrollTop; }
+      });
+    }
   }
 
   function captureScrollState(): void {

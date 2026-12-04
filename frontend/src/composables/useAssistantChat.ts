@@ -1,6 +1,7 @@
 import { inject, ref, type InjectionKey, type Ref } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import type { AssistantMessage } from '../components/AssistantCard.vue';
+import { createInlineDraftStates } from '../components/chat/inline-draft-state';
 import { getCategories, getStats, listTransactions } from '../api/index';
 import { sendAssistantChat, type AssistantChatTurn } from '../api/assistant';
 import { recognize, uploadCaptureFile } from '../api/capture';
@@ -12,7 +13,7 @@ import { createMockAttachmentDraft, looksLikeCaptureIntent, parseLocalCaptureTex
 import { useChatSessions, type ChatThread } from './useChatSessions';
 
 export const QUICK_PROMPTS = ['中午吃饭花了 20 块', '本月花了多少？', '上个月吃饭花了多少？', '近 7 天哪类花得最多？'] as const;
-export const STANDALONE_ASSISTANT_PATH = '/assistant?window=standalone';
+let msgSeq = 0;
 const makeWelcome = (): AssistantMessage => ({
   id: 'welcome', role: 'assistant', kind: 'text',
   text: '你好，我是其喵理财助手。你可以自由询问账单、预算与消费分析，也可以直接发一句话、小票或语音让我生成可核对草稿。',
@@ -27,11 +28,6 @@ export interface AssistantChatSession {
   reset: () => void; abort: () => void;
 }
 export const assistantChatKey: InjectionKey<AssistantChatSession> = Symbol('assistantChat');
-
-export function openAssistantNewWindow(): Window | null {
-  if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
-  return window.open(STANDALONE_ASSISTANT_PATH, 'qimiao-assistant-window', 'popup=yes,width=460,height=720,resizable=yes,scrollbars=yes');
-}
 
 const isValidDraftList = (v: unknown): v is CaptureDraft[] =>
   Array.isArray(v) && v.length > 0 && v.every(i => typeof i === 'object' && i !== null
@@ -54,8 +50,9 @@ export function createAssistantChat(
   let controller: AbortController | undefined;
   let runId = 0;
 
-  const pushMsg = (msg: Omit<AssistantMessage, 'id'>) => {
-    messages.value.push({ ...msg, id: `${Date.now()}-${messages.value.length}` });
+  const pushMsg = (msg: Omit<AssistantMessage, 'id'>, explicitId?: string) => {
+    const id = explicitId ?? `${Date.now()}-${++msgSeq}`;
+    messages.value.push({ ...msg, id });
     threadStore.syncActive(messages.value);
   };
   const cancel = () => { runId += 1; controller?.abort(); controller = undefined; busy.value = false; };
@@ -63,9 +60,12 @@ export function createAssistantChat(
     if (!isValidDraftList(drafts)) throw new Error('识别结果格式异常，请重试。');
     const prepared = (prep ?? defaultPrepareDrafts)?.(drafts);
     if (run !== runId) return;
-    pushMsg(prepared === false
-      ? { role: 'assistant', kind: 'error', text: '草稿准备失败，请前往智能记账查看提示后再试。' }
-      : { role: 'assistant', kind: 'drafts', text: replyText, drafts });
+    if (prepared === false) {
+      pushMsg({ role: 'assistant', kind: 'error', text: '草稿准备失败，请前往智能记账查看提示后再试。' });
+      return;
+    }
+    const id = `${Date.now()}-${++msgSeq}`;
+    pushMsg({ role: 'assistant', kind: 'drafts', text: replyText, drafts, inlineDrafts: createInlineDraftStates(id, drafts) }, id);
   };
   const handleError = (err: unknown, run: number, signal: AbortSignal) => {
     if (run !== runId || signal.aborted) return;

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useAuthSession } from '../../composables/useAuthSession';
-import { openAssistantNewWindow, STANDALONE_ASSISTANT_PATH } from '../../composables/useAssistantChat';
 import type { ChatThread } from '../../composables/useChatSessions';
 
 defineProps<{
@@ -27,10 +26,6 @@ const featureLinks = [
   { path: '/stats', label: '消费统计' },
   { path: '/budget', label: '月度预算' },
 ];
-
-function onPopout(ev: MouseEvent): void {
-  if (openAssistantNewWindow()) ev.preventDefault();
-}
 </script>
 
 <template>
@@ -57,9 +52,6 @@ function onPopout(ev: MouseEvent): void {
       <RouterLink v-for="item in featureLinks" :key="item.path" :to="item.path" class="side-link">
         <span>{{ item.label }}</span>
       </RouterLink>
-      <a :href="STANDALONE_ASSISTANT_PATH" target="_blank" rel="noopener noreferrer" class="side-link is-sub" @click="onPopout">
-        <span>独立对话窗口 ↗</span>
-      </a>
     </nav>
 
     <div class="history-box">

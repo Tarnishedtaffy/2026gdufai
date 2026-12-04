@@ -14,13 +14,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('6 条真实路由全部可解析，且全站导航仅存在唯一 aria-current="page"', async () => {
+it('5 条主路由全部可解析、/assistant 重定向回首页，且全站导航仅存在唯一 aria-current="page"', async () => {
   const router = createAppRouter(createMemoryHistory());
-  const paths = ['/', '/capture', '/transactions', '/stats', '/budget', '/assistant'];
+  const paths = ['/', '/capture', '/transactions', '/stats', '/budget'];
   for (const path of paths) {
     expect(router.resolve(path).matched.length).toBeGreaterThan(0);
   }
-  expect(appRoutes.map(r => r.path)).toEqual(paths);
+  expect(appRoutes.map(r => r.path)).toEqual([...paths, '/assistant']);
 
   const mounted = await mountApp('/');
   try {
@@ -31,7 +31,15 @@ it('6 条真实路由全部可解析，且全站导航仅存在唯一 aria-curre
       const activeLinks = allNodes(mounted.root).filter(node => node.props['aria-current'] === 'page');
       expect(activeLinks).toHaveLength(1);
       expect(activeLinks[0]!.props.href ?? activeLinks[0]!.props.to).toBe(path);
+      if (path !== '/') {
+        const sideNav = allNodes(mounted.root).find(node => node.kind === 'aside' && node.props.class?.toString().includes('side-nav-bar'));
+        expect(sideNav).toBeDefined();
+        expect(visibleText(sideNav!)).not.toContain('问问其喵');
+      }
     }
+    await mounted.router.push('/assistant');
+    await nextTick();
+    expect(mounted.router.currentRoute.value.path).toBe('/');
   } finally {
     mounted.unmount();
   }

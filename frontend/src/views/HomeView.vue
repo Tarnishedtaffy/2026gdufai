@@ -7,7 +7,6 @@ import ChatMessageStream from '../components/chat/ChatMessageStream.vue';
 import ChatSidebar from '../components/chat/ChatSidebar.vue';
 import { QUICK_PROMPTS, useAssistantChat } from '../composables/useAssistantChat';
 import { useAuthSession } from '../composables/useAuthSession';
-import { captureContextKey, useCaptureFlow } from '../composables/useCaptureFlow';
 
 const motionPaused = ref(false);
 const route = inject(routeLocationKey, null);
@@ -16,8 +15,6 @@ const sidebarCollapsed = ref(false);
 const mobileSidebarOpen = ref(false);
 const chat = useAssistantChat();
 const auth = useAuthSession();
-const hasProvider = inject(captureContextKey, null);
-const captureFlow = hasProvider ? useCaptureFlow() : null;
 const isEmptyChat = computed(() => chat.messages.value.every(m => m.id === 'welcome'));
 
 onMounted(() => {
@@ -26,9 +23,8 @@ onMounted(() => {
   }
 });
 
-const prepareFn = captureFlow ? (drafts: Parameters<typeof captureFlow.prepare>[0]) => captureFlow.prepare(drafts) : undefined;
-const onSend = (preset?: string) => { void chat.send(preset, prepareFn); };
-const onSendAttachment = (file: File, caption: string) => { void chat.sendAttachment(file, caption, prepareFn); };
+const onSend = (preset?: string) => { void chat.send(preset); };
+const onSendAttachment = (file: File, caption: string) => { void chat.sendAttachment(file, caption); };
 </script>
 
 <template>
@@ -91,8 +87,8 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
 </template>
 
 <style scoped>
-.gpt-home { position: relative; min-height: 100dvh; display: flex; width: 100%; }
-.chat-stage { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 100dvh; display: flex; flex-direction: column; }
+.gpt-home { position: relative; height: 100dvh; overflow: hidden; display: flex; width: 100%; }
+.chat-stage { position: relative; z-index: 1; flex: 1; min-width: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
 .stage-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
 .stage-left, .stage-right { display: flex; align-items: center; gap: 8px; }
 .model-pill { padding: 6px 12px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.56); border: var(--border-width) solid rgba(244, 242, 255, 0.12); color: var(--cosmos-lunar); font-size: var(--text-xs); font-weight: 600; backdrop-filter: blur(12px); }
@@ -100,7 +96,7 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
 .mode-switch { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.68); border: var(--border-width) solid var(--color-border); }
 .mode-switch button { border: 0; padding: 5px 10px; border-radius: var(--radius-pill); background: transparent; color: var(--cosmos-slate); font: inherit; font-size: 11px; cursor: pointer; }
 .mode-switch button.is-active { background: rgba(165, 180, 252, 0.22); color: var(--cosmos-lunar); font-weight: 600; }
-.welcome-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); text-align: center; }
+.welcome-center { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); text-align: center; }
 .welcome-title { margin: 0; font-family: var(--font-display); font-size: clamp(26px, 3vw + 12px, 40px); font-weight: 600; letter-spacing: -0.02em; color: var(--cosmos-lunar); text-shadow: 0 0 36px rgba(165, 180, 252, 0.25); }
 .welcome-sub { margin: 0; font-size: var(--text-sm); color: var(--cosmos-slate); }
 .composer-box { width: min(100%, 48rem); margin: 0 auto; }
@@ -108,7 +104,7 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
 .prompt-chip { min-height: 36px; padding: 6px 14px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.14); background: rgba(13, 10, 28, 0.62); backdrop-filter: blur(12px); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .prompt-chip:hover { border-color: var(--cosmos-periwinkle); }
 .thread-wrap { flex: 1; min-height: 0; width: min(100%, 48rem); margin: 0 auto; padding: 0 var(--space-4); display: flex; flex-direction: column; }
-.composer-dock { position: sticky; bottom: 0; padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, rgba(5, 3, 10, 0.72) 45%); }
+.composer-dock { flex-shrink: 0; position: sticky; bottom: 0; padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, rgba(5, 3, 10, 0.72) 45%); }
 .mobile-only { display: none; }
 @media (max-width: 767px) { .mobile-only { display: inline-grid; place-items: center; } .desktop-only { display: none; } .stage-top { padding: var(--space-2) var(--space-3); } .thread-wrap, .composer-dock { padding-left: var(--space-3); padding-right: var(--space-3); } }
 </style>

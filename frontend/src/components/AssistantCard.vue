@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import ChatInlineDraftCard from './chat/ChatInlineDraftCard.vue';
+import type { InlineDraftItemState } from './chat/inline-draft-state';
 
 export interface AssistantMessage {
   id: string;
@@ -9,6 +10,7 @@ export interface AssistantMessage {
   kind: 'text' | 'answer' | 'drafts' | 'error';
   text: string;
   drafts?: CaptureDraft[];
+  inlineDrafts?: InlineDraftItemState[];
 }
 
 const props = defineProps<{ message: AssistantMessage }>();
@@ -35,7 +37,12 @@ async function copyText(): Promise<void> {
     <p v-if="message.kind === 'error'" class="msg-text" role="alert">{{ message.text }}</p>
     <p v-else class="msg-text">{{ message.text }}</p>
 
-    <ChatInlineDraftCard v-if="message.kind === 'drafts' && message.drafts?.length" :drafts="message.drafts" />
+    <ChatInlineDraftCard
+      v-if="message.kind === 'drafts' && message.drafts?.length"
+      :drafts="message.drafts"
+      :states="message.inlineDrafts"
+      :message-id="message.id"
+    />
   </article>
 </template>
 

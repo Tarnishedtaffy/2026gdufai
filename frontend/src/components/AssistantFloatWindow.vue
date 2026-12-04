@@ -1,26 +1,17 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
-import { captureContextKey, useCaptureFlow } from '../composables/useCaptureFlow';
-import {
-  openAssistantNewWindow,
-  QUICK_PROMPTS,
-  STANDALONE_ASSISTANT_PATH,
-  useAssistantChat,
-} from '../composables/useAssistantChat';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { QUICK_PROMPTS, useAssistantChat } from '../composables/useAssistantChat';
 import ChatComposer from './chat/ChatComposer.vue';
 import ChatMessageStream from './chat/ChatMessageStream.vue';
 
 withDefaults(defineProps<{ hidden?: boolean }>(), { hidden: false });
 
 const chat = useAssistantChat();
-const hasProvider = inject(captureContextKey, null);
-const captureFlow = hasProvider ? useCaptureFlow() : null;
 const open = ref(false);
 const expanded = ref(false);
 const streamRef = ref<{ captureScroll: () => void; restoreScroll: (hasNew: boolean) => Promise<void> } | null>(null);
 const countAtClose = ref(0);
 const userCount = computed(() => Math.max(0, chat.messages.value.length - 1));
-const prepareFn = captureFlow ? (drafts: Parameters<typeof captureFlow.prepare>[0]) => captureFlow.prepare(drafts) : undefined;
 
 function openWindow(): void {
   open.value = true;
@@ -34,9 +25,8 @@ function closeWindow(): void {
 }
 
 function onKeydown(ev: KeyboardEvent): void { if (ev.key === 'Escape' && open.value) closeWindow(); }
-function onPopout(ev: MouseEvent): void { if (openAssistantNewWindow()) ev.preventDefault(); }
-function onSend(preset?: string): void { void chat.send(preset, prepareFn); }
-function onSendAttachment(file: File, caption: string): void { void chat.sendAttachment(file, caption, prepareFn); }
+function onSend(preset?: string): void { void chat.send(preset); }
+function onSendAttachment(file: File, caption: string): void { void chat.sendAttachment(file, caption); }
 
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKeydown);
@@ -73,12 +63,11 @@ onBeforeUnmount(() => {
     <header class="win-head">
       <div class="win-title-wrap">
         <span class="trigger-dot" aria-hidden="true"></span>
-        <strong>问问其喵</strong>
+        <strong>问问 AI</strong>
         <span class="win-mode">{{ chat.isMock ? '演示查账' : 'AI 对话' }}</span>
       </div>
       <div class="win-actions">
         <button type="button" class="win-btn" @click="expanded = !expanded">{{ expanded ? '收窄' : '展开' }}</button>
-        <a :href="STANDALONE_ASSISTANT_PATH" target="_blank" rel="noopener noreferrer" class="win-btn" aria-label="在新标签页打开 AI 对话" @click="onPopout">新窗口 ↗</a>
         <button type="button" class="win-btn" @click="chat.reset()">清空</button>
         <button type="button" class="win-btn" @click="closeWindow">收起</button>
       </div>
@@ -106,7 +95,7 @@ onBeforeUnmount(() => {
       input-id="assistant-float-input"
       :busy="chat.busy.value"
       compact
-      :placeholder="chat.isMock ? '问问账本，或说“中午吃饭花了 20 块”' : chat.mode.value === 'capture' ? '例如：午饭麻辣烫 24.5 元' : '自由提问账单、预算或传小票/语音'"
+      :placeholder="chat.isMock ? '问问账本，或说“午饭 20 元”' : chat.mode.value === 'capture' ? '例如：午饭麻辣烫 24.5 元' : '提问账单、预算或传小票'"
       @submit="onSend()"
       @submit-attachment="onSendAttachment"
       @abort="chat.abort()"

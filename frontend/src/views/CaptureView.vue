@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { routerKey } from 'vue-router';
 import type { CaptureDraft, CaptureSnapshot } from '@gduf/capture-flow';
 import { recognize } from '../api/capture';
@@ -7,7 +7,7 @@ import { isMockEnabled } from '../api/request';
 import { useCaptureFlow } from '../composables/useCaptureFlow';
 import { useCategories } from '../composables/useCategories';
 import type { PatchedTransaction, TransactionItem } from '../types/contract';
-import { deviceDateKey, deviceDateTimeLocal, nowIso, parseDateTime, subscribeDeviceDateRefresh } from '../utils/datetime';
+import { deviceDateKey, deviceDateTimeLocal, parseDateTime, subscribeDeviceDateRefresh } from '../utils/datetime';
 import { parseLocalCaptureText } from '../utils/local-capture-parser';
 import { yuanToCents, centsToYuanNumber } from '../utils/money';
 import CaptureAttachmentEntry from '../components/capture/CaptureAttachmentEntry.vue';
@@ -15,7 +15,7 @@ import CaptureConfirmDialogs from '../components/capture/CaptureConfirmDialogs.v
 import CaptureDraftCard from '../components/capture/CaptureDraftCard.vue';
 import CaptureRecognizer from '../components/capture/CaptureRecognizer.vue';
 import RecordingTree from '../components/capture/RecordingTree.vue';
-import { createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
+import { buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
 import { usePossibleDuplicateReview } from '../components/capture/possibleDuplicate';
 import TransactionEditDialog from '../components/transactions/TransactionEditDialog.vue';
 
@@ -41,8 +41,11 @@ const recordedBatchId = computed(() => {
   return (phase === 'complete' || phase === 'pending_followup') && records.some(r => r.result?.status === 'confirmed' || r.result?.status === 'duplicate') ? batchId : null;
 });
 const isMock = isMockEnabled();
+const syncUntouchedTime = () => { if (!occurredAtTouched.value) occurredAtInput.value = deviceDateTimeLocal(); };
 watch(() => snapshot.value.phase, () => { discardRequested.value = false; discardAcknowledged.value = false; });
-const stopClockSync = subscribeDeviceDateRefresh(() => { if (!occurredAtTouched.value) occurredAtInput.value = deviceDateTimeLocal(); });
+watch(showEntry, (visible) => { if (visible) syncUntouchedTime(); });
+const stopClockSync = subscribeDeviceDateRefresh(syncUntouchedTime);
+onMounted(syncUntouchedTime);
 onBeforeUnmount(() => { parseAbort?.abort(); stopClockSync(); });
 
 const hasManual = (amt: string) => Boolean(amt || merchantInput.value.trim() || occurredAtTouched.value || direction.value);
@@ -66,6 +69,7 @@ function prepareManual(): Promise<void> | void {
   if (rawAmount && !/^\d+(?:\.\d{1,2})?$/.test(rawAmount)) { formError.value = '金额请填写最多两位小数的元数值，未知时留空。'; return; }
   const cents = yuanToCents(rawAmount);
   if (rawAmount && (cents === null || !Number.isSafeInteger(cents))) { formError.value = '金额超出可处理范围，请核对。'; return; }
+  syncUntouchedTime();
   const time = parseDateTime(occurredAtInput.value);
   if (time.error) { formError.value = time.error; return; }
   acceptDrafts([{ amount: centsToYuanNumber(cents), merchant: merchantInput.value.trim() || null, occurredAt: time.value, direction: direction.value, confidence: null, rawText: rawText.value, modality: 'text', sourceRef: null }]);
@@ -92,18 +96,10 @@ function newEntry(): void {
 }
 function discardRetry(): void { if (retrying.value && !busy.value && discardAcknowledged.value && discard()) newEntry(); }
 async function openEditConfirmed(row: CaptureSnapshot['records'][number]): Promise<void> {
-  if (!row.result?.transactionId) return;
+  const tx = buildConfirmedEditTx(row);
+  if (!tx) return;
   await loadCategories();
-  const iso = row.result.occurredAt ?? row.record.occurredAt ?? nowIso();
-  editingConfirmed.value = {
-    recordId: row.record.recordId,
-    tx: {
-      id: row.result.transactionId, direction: row.result.direction ?? row.record.direction ?? 'expense',
-      amountCents: Math.round((row.record.amount ?? 1) * 100), merchant: row.record.merchant, rawText: row.record.rawText,
-      occurredAt: iso, occurredDate: iso.slice(0, 10), category: row.result.category ? { ...row.result.category, color: '#a5b4fc', icon: 'tag' } : null,
-      categoryConfidence: null, sourceModality: row.record.modality, sourceRef: row.record.sourceRef, status: 'confirmed', anomalyFlag: null,
-    },
-  };
+  editingConfirmed.value = { recordId: row.record.recordId, tx };
 }
 function onConfirmedPatched(updated: PatchedTransaction): void { formError.value = `已修改账单 ${updated.id}（${updated.merchant ?? '未填商户'}）`; }
 function reeditRejected(row: CaptureSnapshot['records'][number]): void {
@@ -132,7 +128,7 @@ defineExpose({ acceptDrafts });
           <label for="cap-raw">原始文本<input id="cap-raw" v-model="rawText" placeholder="例如：中午吃饭花了 20 块" /></label>
           <label for="cap-amount">金额（元，留空自动解析）<input id="cap-amount" v-model="amountInput" inputmode="decimal" placeholder="24.50" /></label>
         </div>
-        <div class="date-row"><label class="date-field" for="cap-time"><span class="date-head">发生日期（默认主设备日期）<button type="button" class="sync-btn" @click="resetDeviceTime">同步此刻</button></span><input id="cap-time" v-model="occurredAtInput" type="datetime-local" @input="occurredAtTouched = true" /></label></div>
+        <div class="date-row"><label class="date-field" for="cap-time"><span class="date-head">发生日期与时间（默认登录设备时间）<button type="button" class="sync-btn" @click="resetDeviceTime">同步此刻</button></span><input id="cap-time" v-model="occurredAtInput" type="datetime-local" @input="occurredAtTouched = true" @change="occurredAtTouched = true" /></label></div>
         <details class="more-fields"><summary>更多选项（方向 / 商户）</summary>
           <div class="fields">
             <label for="cap-dir">收支方向<select id="cap-dir" v-model="direction"><option :value="null">自动推断/未知</option><option value="expense">支出</option><option value="income">收入</option></select></label>

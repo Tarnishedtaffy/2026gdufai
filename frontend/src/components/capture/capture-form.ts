@@ -1,5 +1,6 @@
-import type { CaptureDraft } from '@gduf/capture-flow';
-import { deviceDateKey, deviceNowIso, parseDateTime } from '../../utils/datetime';
+import type { CaptureDraft, CaptureSnapshot } from '@gduf/capture-flow';
+import type { TransactionItem } from '../../types/contract';
+import { deviceNowIso, parseDateTime } from '../../utils/datetime';
 import { centsToYuanNumber, yuanToCents } from '../../utils/money';
 
 export type CaptureEditableField = 'amount' | 'merchant' | 'direction' | 'occurredAt' | 'rawText';
@@ -39,13 +40,36 @@ export function withDefaultDeviceOccurredAt(drafts: CaptureDraft[]): CaptureDraf
   return drafts.map(d => (d.occurredAt ? d : { ...d, occurredAt: fallback }));
 }
 
-/** 生成两条基于主设备今日日期的虚构示例草稿。 */
-export function createSampleDrafts(today = deviceDateKey()): CaptureDraft[] {
-  const c = { merchant: null, direction: 'expense' as const, confidence: null, modality: 'text' as const, sourceRef: null };
+/** 生成两条 5 字段完整填满的虚构示例草稿，默认使用当前登录设备合法时间以便直接体验入库。 */
+export function createSampleDrafts(base: Date | string = new Date()): CaptureDraft[] {
+  const t1 = typeof base === 'string' ? `${base}T09:00:00+08:00` : deviceNowIso(new Date(base.getTime() - 3_600_000));
+  const t2 = typeof base === 'string' ? `${base}T11:30:00+08:00` : deviceNowIso(base);
+  const c = { direction: 'expense' as const, confidence: 0.95, modality: 'text' as const, sourceRef: null };
   return [
-    { ...c, rawText: '虚构示例：午饭 24.5 元', amount: 24.5, occurredAt: `${today}T12:00:00+08:00` },
-    { ...c, rawText: '虚构示例：咖啡，金额待补', amount: null, occurredAt: `${today}T15:00:00+08:00` },
+    { ...c, rawText: '虚构示例：星云食堂午饭 24.5 元', amount: 24.5, merchant: '星云食堂', occurredAt: t1 },
+    { ...c, rawText: '虚构示例：月光咖啡拿铁 18 元', amount: 18, merchant: '月光咖啡', occurredAt: t2 },
   ];
+}
+
+/** 构造已入库记录的快捷编辑账单对象。 */
+export function buildConfirmedEditTx(row: CaptureSnapshot['records'][number]): TransactionItem | null {
+  if (!row.result?.transactionId) return null;
+  const iso = row.result.occurredAt ?? row.record.occurredAt ?? deviceNowIso();
+  return {
+    id: row.result.transactionId,
+    direction: row.result.direction ?? row.record.direction ?? 'expense',
+    amountCents: Math.round((row.record.amount ?? 1) * 100),
+    merchant: row.record.merchant,
+    rawText: row.record.rawText,
+    occurredAt: iso,
+    occurredDate: iso.slice(0, 10),
+    category: row.result.category ? { ...row.result.category, color: '#a5b4fc', icon: 'tag' } : null,
+    categoryConfidence: null,
+    sourceModality: row.record.modality,
+    sourceRef: row.record.sourceRef,
+    status: 'confirmed',
+    anomalyFlag: null,
+  };
 }
 
 /** 从记录重构标准 8 字段可编辑草稿，用于被退回/拒绝后重新编辑。 */

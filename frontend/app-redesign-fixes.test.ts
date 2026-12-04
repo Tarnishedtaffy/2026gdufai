@@ -175,7 +175,7 @@ it('智能记账：输入“中午吃饭花了 20 块”自动解析，5 字段�
 
 it('发生日期默认使用主设备日期，文本解析与对话草稿同步适配', async () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date(2026, 11, 4, 11, 30, 0));
+  vi.setSystemTime(new Date('2026-12-04T11:30:00+08:00'));
   vi.stubEnv('VITE_USE_MOCK', 'true');
   try {
     expect(deviceDateKey()).toBe('2026-12-04');

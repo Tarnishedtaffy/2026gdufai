@@ -38,48 +38,54 @@ export function normalizeIsoOffset(raw: string | null | undefined): string | nul
   return formatUtcMsAsPlus8(parsed);
 }
 
-/** 获取运行期主设备本地日历日期与时间各分量。 */
+/** 获取运行期主设备本地时刻对应的东八区日历日期与时间各分量。 */
 export function deviceDateParts(date: Date = new Date()) {
+  const d = new Date(date.getTime() + OFFSET_MS);
   return {
-    year: String(date.getFullYear()),
-    month: pad2(date.getMonth() + 1),
-    day: pad2(date.getDate()),
-    hour: pad2(date.getHours()),
-    minute: pad2(date.getMinutes()),
-    second: pad2(date.getSeconds()),
+    year: String(d.getUTCFullYear()),
+    month: pad2(d.getUTCMonth() + 1),
+    day: pad2(d.getUTCDate()),
+    hour: pad2(d.getUTCHours()),
+    minute: pad2(d.getUTCMinutes()),
+    second: pad2(d.getUTCSeconds()),
   };
 }
 
-/** 返回主设备本地日历日期键（YYYY-MM-DD）。 */
+/** 返回主设备当前时刻对应的东八区日期键（YYYY-MM-DD）。 */
 export function deviceDateKey(date: Date = new Date()): string {
   const p = deviceDateParts(date);
   return `${p.year}-${p.month}-${p.day}`;
 }
 
-/** 返回主设备本地 datetime-local 值（YYYY-MM-DDTHH:mm 或含秒）。 */
+/** 返回主设备当前时刻对应的东八区 datetime-local 值（YYYY-MM-DDTHH:mm 或含秒）。 */
 export function deviceDateTimeLocal(date: Date = new Date(), withSeconds = false): string {
   const p = deviceDateParts(date);
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}${withSeconds ? `:${p.second}` : ''}`;
 }
 
-/** 返回主设备当前本地时间（ISO-8601 +08:00），用于默认发生日期与入库兜底。 */
+/** 返回主设备当前时刻的东八区时间（ISO-8601 +08:00），用于默认发生时间与入库兜底。 */
 export function deviceNowIso(date: Date = new Date()): string {
-  return `${deviceDateTimeLocal(date, true)}+08:00`;
+  return formatUtcMsAsPlus8(date.getTime());
 }
 
-/** 订阅窗口激活/页面切回事件以在跨日或唤醒后自动同步主设备日期。 */
-export function subscribeDeviceDateRefresh(onRefresh: () => void): () => void {
+/** 订阅窗口激活/页面切回与周期时钟事件，跨日、唤醒或停留后自动同步设备时间。 */
+export function subscribeDeviceDateRefresh(onRefresh: () => void, intervalMs = 30_000): () => void {
   const onVisible = () => {
     if (typeof document === 'undefined' || document.visibilityState !== 'hidden') onRefresh();
   };
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('focus', onRefresh);
-    window.addEventListener('pageshow', onRefresh);
+  let timerId: ReturnType<typeof setInterval> | null = null;
+  if (typeof window !== 'undefined') {
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('focus', onRefresh);
+      window.addEventListener('pageshow', onRefresh);
+    }
+    if (intervalMs > 0) timerId = setInterval(onRefresh, intervalMs);
   }
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', onVisible);
   }
   return () => {
+    if (timerId !== null) clearInterval(timerId);
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('focus', onRefresh);
       window.removeEventListener('pageshow', onRefresh);

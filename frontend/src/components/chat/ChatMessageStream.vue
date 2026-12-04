@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import AssistantCard, { type AssistantMessage } from '../AssistantCard.vue';
 import { useChatAutoScroll } from '../../composables/useChatAutoScroll';
 
@@ -7,10 +7,19 @@ const props = defineProps<{ messages: AssistantMessage[]; busy?: boolean; compac
 const streamEl = ref<HTMLElement | null>(null);
 const { showScrollBottom, onScroll, scrollToBottom, captureScrollState, restoreScrollState } = useChatAutoScroll(streamEl);
 
+onMounted(() => { void scrollToBottom(true); });
+
 watch(
-  () => [props.messages.length, props.messages.at(-1)?.text, props.busy] as const,
-  ([len], prev) => {
-    const force = prev ? len > prev[0] : true;
+  () => [
+    props.messages.length,
+    props.messages[0]?.id,
+    props.messages.at(-1)?.id,
+    props.messages.at(-1)?.text,
+    props.messages.at(-1)?.drafts?.length ?? 0,
+    props.busy,
+  ] as const,
+  ([len, firstId, lastId, , , isBusy], prev) => {
+    const force = !prev || len > prev[0] || firstId !== prev[1] || lastId !== prev[2] || Boolean(isBusy && !prev[5]);
     void scrollToBottom(force);
   },
   { flush: 'post' },
@@ -44,7 +53,7 @@ defineExpose({
 
 <style scoped>
 .stream-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.stream-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 2px; scroll-behavior: smooth; }
+.stream-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 2px; }
 .stream-wrap.is-compact .stream-list { gap: var(--space-2); }
 .thinking-row { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-pill); background: rgba(165, 180, 252, 0.08); color: var(--cosmos-slate); font-size: var(--text-xs); }
 .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--cosmos-ice); animation: pulse 1.2s infinite ease-in-out; }

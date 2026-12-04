@@ -139,7 +139,7 @@ onMounted(() => { void loadStats(); });
 
     <div class="query-wrap">
       <QueryPanel />
-      <a href="/assistant" class="assistant-entry" @click.prevent="router?.push('/assistant')">前往 AI 助手深度对话 →</a>
+      <a href="/" class="assistant-entry" @click.prevent="router?.push('/')">前往首页 AI 对话 →</a>
     </div>
   </section>
 </template>
