@@ -93,8 +93,14 @@ function normalizePassword(raw: unknown): string {
   if (typeof raw !== 'string') {
     invalidAuth('密码必须是字符串', 'password');
   }
-  if (raw.length < 8 || raw.length > 128 || raw.trim().length === 0) {
-    invalidAuth('密码长度须在 8–128 位之间且不能全为空白', 'password');
+  if (raw.length < 8 || raw.length > 128) {
+    invalidAuth('密码长度须在 8–128 位之间', 'password');
+  }
+  if (/\s/.test(raw)) {
+    invalidAuth('密码不能包含空白字符', 'password');
+  }
+  if (!/[a-zA-Z]/.test(raw) || !/\d/.test(raw)) {
+    invalidAuth('密码须同时包含英文字母和数字', 'password');
   }
   return raw;
 }

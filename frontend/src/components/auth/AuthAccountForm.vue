@@ -23,10 +23,10 @@ const showPassword = ref(false);
 const localError = ref<string | null>(null);
 
 const passwordRules = computed(() => [
-  { id: 'len', label: '至少 8 位', met: password.value.length >= 8 },
+  { id: 'len', label: '8–128 位', met: password.value.length >= 8 && password.value.length <= 128 },
   { id: 'alpha', label: '包含字母', met: /[a-zA-Z]/.test(password.value) },
   { id: 'digit', label: '包含数字', met: /\d/.test(password.value) },
-  { id: 'nospace', label: '不含空格', met: password.value.length > 0 && !/\s/.test(password.value) },
+  { id: 'nospace', label: '不含空白字符', met: password.value.length > 0 && !/\s/.test(password.value) },
 ]);
 const allPasswordRulesMet = computed(() => passwordRules.value.every(rule => rule.met));
 
@@ -42,7 +42,7 @@ function onSubmit(): void {
       return;
     }
     if (!allPasswordRulesMet.value) {
-      localError.value = '请先满足全部密码要求（至少 8 位、含字母和数字、不含空格）。';
+      localError.value = '请先满足全部密码要求（8–128 位、含字母和数字、不含空白字符）。';
       return;
     }
     if (password.value !== confirmPassword.value) {
@@ -77,7 +77,8 @@ function onSubmit(): void {
       <div class="input-wrap" :class="{ 'is-pw-ok': mode === 'register' && allPasswordRulesMet }">
         <input id="auth-password" :value="password" :type="showPassword ? 'text' : 'password'"
           :autocomplete="mode === 'register' ? 'new-password' : 'current-password'"
-          :placeholder="mode === 'register' ? '至少 8 位，需含字母与数字' : '输入登录密码'"
+          :placeholder="mode === 'register' ? '8–128 位，需含字母与数字' : '输入登录密码'"
+          :maxlength="mode === 'register' ? 128 : undefined"
           @input="password = ($event.target as HTMLInputElement).value" />
         <div class="input-actions">
           <span v-if="mode === 'register' && allPasswordRulesMet" id="auth-password-ok"

@@ -25,3 +25,25 @@ CREATE TABLE auth_sessions (
 
 CREATE INDEX idx_auth_sessions_user ON auth_sessions (user_id, revoked_at, expires_at);
 CREATE INDEX idx_auth_sessions_expires ON auth_sessions (expires_at);
+
+-- v1.12 升级：旧库的全局幂等键统一迁移为 `${userId}::${原键}` 命名空间。
+-- 使用 UPDATE OR IGNORE，保证升级中断后重复执行不会因唯一约束失败。
+UPDATE OR IGNORE transactions
+   SET idempotency_key = user_id || '::' || idempotency_key
+ WHERE substr(idempotency_key, 1, length(user_id) + 2) <> user_id || '::';
+
+-- intake_log 无 user_id，仅回填能通过 transaction_id 关联到账单的行；
+-- 孤立行（如升级前未完成的追问）保持原键，契约 §2.14.14 已说明重放口径。
+UPDATE OR IGNORE intake_log
+   SET idempotency_key = (
+         SELECT t.user_id || '::' || intake_log.idempotency_key
+           FROM transactions t
+          WHERE t.id = intake_log.transaction_id
+       )
+ WHERE transaction_id IS NOT NULL
+   AND EXISTS (
+         SELECT 1
+           FROM transactions t
+          WHERE t.id = intake_log.transaction_id
+            AND substr(intake_log.idempotency_key, 1, length(t.user_id) + 2) <> t.user_id || '::'
+       );

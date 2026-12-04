@@ -1,3 +1,8 @@
+import Database from 'better-sqlite3';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.ts';
 import type { AppConfig } from '../../src/config/index.ts';
@@ -14,6 +19,8 @@ function extractCookie(setCookieHeader: string | string[] | undefined): string {
   }
   return first.split(';')[0]!;
 }
+
+const migrationsDir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
 
 function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
@@ -82,6 +89,26 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     expect(badUser.statusCode).toBe(422);
     expect(badUser.json()).toMatchObject({ error: { code: 'INVALID_AUTH_INPUT', field: 'username' } });
 
+    const weakPassword = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'Weak_01', password: 'abcdefgh' }
+    });
+    expect(weakPassword.statusCode).toBe(422);
+    expect(weakPassword.json()).toMatchObject({
+      error: { code: 'INVALID_AUTH_INPUT', field: 'password' }
+    });
+
+    const spacedPassword = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'Weak_02', password: 'pass 1234' }
+    });
+    expect(spacedPassword.statusCode).toBe(422);
+    expect(spacedPassword.json()).toMatchObject({
+      error: { code: 'INVALID_AUTH_INPUT', field: 'password' }
+    });
+
     const regA = await app.inject({
       method: 'POST',
       url: '/api/auth/register',
@@ -118,7 +145,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     await app.inject({
       method: 'POST',
       url: '/api/auth/register',
-      payload: { username: 'tester', password: 'secret-password' }
+      payload: { username: 'tester', password: 'secret-pass1' }
     });
 
     for (let i = 0; i < 5; i++) {
@@ -133,7 +160,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     const locked = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
-      payload: { username: 'tester', password: 'secret-password' }
+      payload: { username: 'tester', password: 'secret-pass1' }
     });
     expect(locked.statusCode).toBe(429);
     expect(locked.json()).toMatchObject({ error: { code: 'AUTH_RATE_LIMITED' } });
@@ -468,5 +495,64 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
       headers: { authorization: 'Bearer bearer-compat-token' }
     });
     expect(bearerRes.statusCode).toBe(200);
+  });
+
+  it('迁移 004 将旧全局幂等键回填为 userId 命名空间，孤立追问记录保持原键', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'm2-idem-migration-'));
+    const path = join(dir, 'legacy.db');
+    try {
+      const raw = new Database(path);
+      raw.exec(readFileSync(join(migrationsDir, '001_init.sql'), 'utf8'));
+      raw.exec(readFileSync(join(migrationsDir, '002_refund_neutral.sql'), 'utf8'));
+      raw.exec(readFileSync(join(migrationsDir, '003_loan_interest.sql'), 'utf8'));
+      raw.pragma('user_version = 3');
+      raw
+        .prepare(
+          "INSERT INTO users (id, nickname, created_at) VALUES ('u_001', 'u_001', '2026-11-01T00:00:00+08:00')"
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO transactions
+             (id, user_id, direction, direction_source, amount_cents, merchant, note, occurred_at, occurred_date,
+              time_source, chat_at, category_id, category_source, category_confidence, status, source_modality,
+              source_ref, anomaly_flag, idempotency_key, created_at, updated_at)
+           VALUES ('tx_legacy', 'u_001', 'expense', 'explicit', 1000, '旧商户', NULL,
+                   '2026-11-02T12:00:00+08:00', '2026-11-02', 'explicit', NULL, NULL, 'rule', 0.9, 'confirmed',
+                   'text', NULL, 0, 'legacy-key', '2026-11-02T12:00:00+08:00', '2026-11-02T12:00:00+08:00')`
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO intake_log
+             (idempotency_key, record_id, batch_id, status, followup_round, transaction_id, last_codes, created_at, updated_at)
+           VALUES ('legacy-key', 'r_legacy', 'b_legacy', 'confirmed', 0, 'tx_legacy', '[]',
+                   '2026-11-02T12:00:00+08:00', '2026-11-02T12:00:00+08:00'),
+                  ('orphan-pending', 'r_orphan', 'b_legacy', 'pending_followup', 0, NULL, '[]',
+                   '2026-11-02T12:00:00+08:00', '2026-11-02T12:00:00+08:00')`
+        )
+        .run();
+      raw.close();
+
+      const db = openDatabase(path);
+      try {
+        expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);
+        const tx = db
+          .prepare("SELECT idempotency_key FROM transactions WHERE id = 'tx_legacy'")
+          .get() as { idempotency_key: string };
+        expect(tx.idempotency_key).toBe('u_001::legacy-key');
+        const intakeKeys = db
+          .prepare('SELECT idempotency_key FROM intake_log ORDER BY idempotency_key')
+          .all() as Array<{ idempotency_key: string }>;
+        expect(intakeKeys.map((row) => row.idempotency_key)).toEqual([
+          'orphan-pending',
+          'u_001::legacy-key'
+        ]);
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
