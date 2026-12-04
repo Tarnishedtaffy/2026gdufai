@@ -65,7 +65,7 @@ docker compose up --build
 | `APP_AUTH_TOKEN` | `change-me` | 兼容 Bearer 鉴权令牌；非占位值时可通过 `Authorization: Bearer` 接入，或与 Cookie 会话并行使用 | 已实现（`/api/*` 双轨校验） |
 | `VITE_DEMO_USER_ID` | `u_001` | 前端构建期变量；必须与 `DEMO_USER_ID` 相同 | 已实现（未配置时按 `u_001`） |
 
-Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。更换演示用户后执行 `docker compose up --build`；直接运行 Docker build 时可用同名 build arg 设置前端用户，并确保运行时 `DEMO_USER_ID` 相同。分开开发前后端时，在根 `.env` 中同时设置这两个变量。
+`docker compose` 演示容器默认 `AUTH_ALLOW_REGISTER=true` 以便空库首次启动；正式部署请在 `.env` 中显式设为 `false` 并预置管理员。Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。更换演示用户后执行 `docker compose up --build`；直接运行 Docker build 时可用同名 build arg 设置前端用户，并确保运行时 `DEMO_USER_ID` 相同。分开开发前后端时，在根 `.env` 中同时设置这两个变量。
 
 默认真实模式下采用 DSH 风格「账号密码 + SQLite `auth_sessions` `HttpOnly; SameSite=Lax` Cookie + 失败限流」全站门禁，支持多账号数据隔离与「设备会话」实时查看/踢出。若需自动化脚本直连，仍可配置 `APP_AUTH_TOKEN` 并通过 Bearer 头或在弹窗「服务令牌」标签接入。生产部署请先用 `AUTH_ADMIN_USERNAME` + `AUTH_ADMIN_PASSWORD_HASH` 预置管理员，并保持 `AUTH_ALLOW_REGISTER=false`；生产默认关闭自助注册，不要依赖首个注册账号成为 admin。生产部署严禁提交真实 `.env` 或明文口令。
 
