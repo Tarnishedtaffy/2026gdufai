@@ -29,7 +29,13 @@ export type HttpErrorCode =
   | 'BUDGET_CONFLICT'
   | 'INVALID_ASSISTANT_INPUT'
   | 'INTERNAL_ERROR'
-  | 'UNAUTHORIZED';
+  | 'UNAUTHORIZED'
+  | 'INVALID_AUTH_INPUT'
+  | 'AUTH_USERNAME_TAKEN'
+  | 'AUTH_RATE_LIMITED'
+  | 'AUTH_REGISTRATION_DISABLED'
+  | 'AUTH_SESSION_NOT_FOUND'
+  | 'FORBIDDEN';
 
 export interface ImportRecord {
   recordId: string;

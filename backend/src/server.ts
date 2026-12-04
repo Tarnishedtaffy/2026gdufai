@@ -3,6 +3,7 @@ import { loadConfig } from './config/index.ts';
 import { openDatabase } from './db/client.ts';
 import { seedCategories } from './db/seed/categories.ts';
 import { seedDemoUser } from './db/seed/users.ts';
+import { seedAdminAccount } from './modules/auth/index.ts';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { registerFrontend } from './frontend.ts';
@@ -11,6 +12,7 @@ const config = loadConfig();
 const db = openDatabase(config.databasePath);
 seedCategories(db);
 seedDemoUser(db, config.demoUserId);
+seedAdminAccount(db, config);
 
 const app = buildApp({ config, db });
 const frontendRoot = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));

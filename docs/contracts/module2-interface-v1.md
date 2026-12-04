@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.11（AI 助手多轮对话）
-> 变更依据：contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.12（DSH 风格多用户 Cookie 会话与设备管理，兼容 v1.11）
+> 变更依据：v1.12 鉴权扩展（reviewer 代行确认）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.11 已按 #104 确认并随 PR #103 合并（v1.10 已按 #96 冻结实现）
+> 状态：v1.11 已按 #104 确认并随 PR #103 合并；v1.12 鉴权扩展只增不删，兼容全部既有 Bearer / `DEMO_USER_ID` 契约
 
 ---
 
@@ -19,13 +19,16 @@
 
 一句话：**模块 1 只给字段，模块 2 只给事实，模块 3 只负责说人话。**
 
-## 0.1 用户与鉴权（v1.2 新增）
+## 0.1 用户与鉴权（v1.2 新增，v1.12 多用户会话扩展）
 
-- 本期为**单用户演示**：服务端使用固定用户 `DEMO_USER_ID`（环境变量，默认 `u_001`）。
-- 入站记录的 `userId` 必须等于 `DEMO_USER_ID`，否则整批返回 `INVALID_BATCH`（`field: records[i].userId`）。
-- 读接口（统计、账单一览）不接受 `userId` 参数，统一读取 `DEMO_USER_ID`。
-- 鉴权：`APP_AUTH_TOKEN` **为空或等于占位值 `change-me`** 时视为未配置，按开发模式放行；否则所有 `/api/*` 请求必须携带 `Authorization: Bearer <token>`，缺失或不匹配返回 `UNAUTHORIZED`。**生产部署必须设置非占位值 token。**
-- 用户数据只存 `users(id, nickname, timezone, currency, created_at)`；`nickname` 默认等于 `userId`，**不存密码、邮箱、手机号等个人信息**。
+- **多用户 Cookie 会话（v1.12 扩展）**：
+  - 支持基于 `auth_accounts`（Node 原生 `scrypt` 加盐哈希，独立于 `users` 表）与 `auth_sessions`（SQLite 持久化会话表）的账号密码注册/登录，登录后签发 `HttpOnly; SameSite=Lax` Cookie（`qimiao_session`），所有读/写/AI 对话工具均按当前已认证 `userId` 严格隔离，且仅增不删地兼容以下既有规则；
+  - Cookie 会话下的入站记账 `idempotencyKey` 在服务端按 `${userId}::${idempotencyKey}` 进行隔离命名空间化，避免跨用户撞唯一索引。
+- **向后兼容 Bearer / 开发模式（v1.2 基线）**：
+  - `APP_AUTH_TOKEN` 非空且不等于 `change-me` 时，仍可通过 `Authorization: Bearer <token>` 访问，作用域固定为 `DEMO_USER_ID`（默认 `u_001`）；
+  - 入站记录的 `userId` 必须等于当前鉴权会话用户（多用户模式下为登录用户 `id`，Bearer / 开发模式下为 `DEMO_USER_ID`），否则整批返回 `INVALID_BATCH`（`field: records[i].userId`）；
+  - 当 `AUTH_REQUIRED=false` 且 `APP_AUTH_TOKEN` 为空或 `change-me` 时按开发免密模式放行；非 `test` 环境默认开启 `AUTH_REQUIRED=true`。
+- `users(id, nickname, timezone, currency, created_at)` 表结构保持不变，不存明文密码、邮箱、手机号等隐私信息。
 
 
 ---
@@ -377,7 +380,13 @@
 | `INVALID_ASSISTANT_INPUT` | 422 | AI 助手对话请求体非法：`messages` 为空/超 20 条/末条非 `user`、`content` 超 1000 字符、`sentAt` 非法、非合法 JSON |
 | `CAPTURE_EMPTY_RECOGNITION` | 422 | 语音转写为空或小票模糊，未识别出任何记账信息 |
 | `AI_UPSTREAM_ERROR` | 502 / 503 | AI 服务未配置（503）、上游超时/HTTP 错误或模型输出多次校验失败（502） |
-| `UNAUTHORIZED` | 401 | 缺少/错误的鉴权头 |
+| `UNAUTHORIZED` | 401 | 缺少/错误的鉴权头或会话失效 / 账号密码错误 |
+| `INVALID_AUTH_INPUT` | 422 | 认证入参非法（用户名格式、密码长度或请求体格式不符合要求） |
+| `AUTH_USERNAME_TAKEN` | 409 | 用户名已被占用（大小写不敏感） |
+| `AUTH_RATE_LIMITED` | 429 | 登录/注册连续失败触发限流（`details.retryAfterSec` 返回冷却秒数） |
+| `AUTH_REGISTRATION_DISABLED` | 403 | 管理员关闭了自助注册（`AUTH_ALLOW_REGISTER=false`） |
+| `AUTH_SESSION_NOT_FOUND` | 404 | 目标设备会话不存在或不属于当前用户 |
+| `FORBIDDEN` | 403 | Cookie 会话跨站写请求（`Origin` 校验未通过） |
 | `INTERNAL_ERROR` | 500 | 未捕获异常，返回通用错误信息 |
 
 > 错误响应可选携带 `details` 字段承载结构化附加信息，例如 `CATEGORY_IN_USE` 的 `counts`：
@@ -717,6 +726,18 @@ POST /api/transactions/tx_xxx/void
 - 上游错误映射：未配置 LLM 密钥返回 `503 AI_UPSTREAM_ERROR`；上游非 2xx、超时、非合法 JSON 或空回复返回 `502 AI_UPSTREAM_ERROR`（客户端只返回脱敏后的通用提示，上游响应片段仅记入服务端 warn 日志）。
 - 离线演示模式（`VITE_USE_MOCK !== 'false'`）不请求本接口，保留前端 `query.ts` 本地规则查账兜底。
 
+## 2.14 认证与设备会话管理（v1.12 新增）
+
+| 方法 | 路径 | 权限 | 成功码 | 说明 |
+|---|---|---|---|---|
+| GET | `/api/auth/status` | 公开 | 200 | 查询是否开启门禁、是否允许注册、当前登录方式与用户信息 |
+| POST | `/api/auth/register` | 公开 | 201 | 注册新用户（首个账号自动为 `admin`，其余为 `user`）并写入 `qimiao_session` Cookie |
+| POST | `/api/auth/login` | 公开 | 200 | 校验用户名/密码（含失败滑窗限流）并写入持久化会话 Cookie |
+| POST | `/api/auth/logout` | 公开 | 200 | 吊销当前 Cookie 对应服务端会话并清除浏览器 Cookie |
+| GET | `/api/auth/sessions` | 需鉴权 | 200 | 列出当前账号全部活跃设备会话（含 `isCurrent` 标识） |
+| DELETE | `/api/auth/sessions/:id` | 需鉴权 | 204 | 吊销本人名下指定设备会话（非本人或不存在返回 `404 AUTH_SESSION_NOT_FOUND`） |
+| POST | `/api/auth/sessions/revoke-others` | 需鉴权 | 200 | 踢出除当前设备外的所有其他活跃会话，返回 `{ revoked }` |
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -807,6 +828,7 @@ POST /api/transactions/tx_xxx/void
    - v1.9：新增 §2.12 记账成长进度（`GET /api/stats/recording-progress`），返回累计记账天数、成长阶段与近七天明细（#79、#94）。
    - v1.10：§2.3 `GET /api/transactions` 新增可选参数 `keyword`（完整 `merchant`/`note` 参数化 `LIKE`，50 code point 上限）、`filter.keyword` 与 `items[].rawText` / `items[].rawTextTruncated`（先 `trim` 后 200 code point 截断的入库快照前缀），明确 `meta.isEmpty` 按筛选集计算及任意筛选变化重置游标（#96）。
    - v1.11：§2.13 新增 AI 助手多轮对话 `POST /api/assistant/chat`（Responses 协议 `/v1/responses`、`store: false` 与 6 个受控只读/草稿工具），§2.6 新增 `INVALID_ASSISTANT_INPUT`（#104）。
+   - v1.12：§0.1 与 §2.14 新增 DSH 风格多用户账号密码认证与 SQLite `auth_sessions` 设备会话管理（`/api/auth/*`），§2.6 只增不删地新增 `INVALID_AUTH_INPUT`、`AUTH_USERNAME_TAKEN`、`AUTH_RATE_LIMITED`、`AUTH_REGISTRATION_DISABLED`、`AUTH_SESSION_NOT_FOUND`、`FORBIDDEN`，同时完整兼容既有 `APP_AUTH_TOKEN` Bearer 与 `DEMO_USER_ID`。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

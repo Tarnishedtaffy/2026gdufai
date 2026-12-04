@@ -52,17 +52,22 @@ docker compose up --build
 数据库与上传目录在容器内固定为 `/app/data/app.db`、`/app/uploads`；`docker compose down` 保留数据，`down --volumes` 会删除数据。
 部署与本地运行时，`UPLOAD_DIR` 应指向真实受控目录（勿经由不可控符号链接）；受控读写在 Linux 下通过 `O_NOFOLLOW`、`fstat` 与逐级 `realpath` 拦截符号链接与 TOCTOU，Windows 下 `O_NOFOLLOW` 回退并由逐级 `lstat` + `realpath` 校验兜底。
 
-### 用户与鉴权变量（契约 v1.2）
+### 用户与鉴权变量（契约 v1.2 / v1.12 DSH 风格会话扩展）
 
 | 变量 | 默认值 | 用途 | 实现状态 |
 |---|---|---|---|
-| `DEMO_USER_ID` | `u_001` | 单用户演示的唯一用户；入站记录的 `userId` 必须与之一致，否则整批 `INVALID_BATCH` | 已实现（服务端校验 + 前端 `VITE_DEMO_USER_ID`） |
-| `APP_AUTH_TOKEN` | `change-me` | Bearer 鉴权令牌；为空或 `change-me` 时按开发模式放行 | 已实现（`/api/*` Bearer 校验） |
+| `AUTH_REQUIRED` | 非 `test` 环境为 `true` | 开启全站强门禁；未登录时拦截全部业务 `/api/*` 并锁定前端在星空登录门禁 | 已实现（`onRequest` + 前端门禁） |
+| `AUTH_ALLOW_REGISTER` | `true` | 是否开放自助注册；首个注册账号自动成为 `admin`，其余为 `user`，数据按 `userId` 严格隔离 | 已实现（`POST /api/auth/register`） |
+| `AUTH_SESSION_TTL_SEC` | `604800`（7 天） | SQLite `auth_sessions` 持久化会话与 `HttpOnly` Cookie 有效期（秒） | 已实现 |
+| `AUTH_COOKIE_SECURE` | `false` | 强制 Cookie 携带 `Secure`（或由 `X-Forwarded-Proto: https` 自动开启） | 已实现 |
+| `AUTH_ADMIN_USERNAME` / `AUTH_ADMIN_PASSWORD` / `AUTH_ADMIN_PASSWORD_HASH` | 空 | 可选启动期预置管理员（绑定 `DEMO_USER_ID`，密码使用 Node 原生 `scrypt` 加盐哈希） | 已实现（`seedAdminAccount`） |
+| `DEMO_USER_ID` | `u_001` | Bearer 兼容模式与开发免密模式的默认用户；多用户 Cookie 会话各自使用独立 `userId` | 已实现（服务端校验 + 前端 `VITE_DEMO_USER_ID`） |
+| `APP_AUTH_TOKEN` | `change-me` | 兼容 Bearer 鉴权令牌；非占位值时可通过 `Authorization: Bearer` 接入，或与 Cookie 会话并行使用 | 已实现（`/api/*` 双轨校验） |
 | `VITE_DEMO_USER_ID` | `u_001` | 前端构建期变量；必须与 `DEMO_USER_ID` 相同 | 已实现（未配置时按 `u_001`） |
 
 Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。更换演示用户后执行 `docker compose up --build`；直接运行 Docker build 时可用同名 build arg 设置前端用户，并确保运行时 `DEMO_USER_ID` 相同。分开开发前后端时，在根 `.env` 中同时设置这两个变量。
 
-启用 `APP_AUTH_TOKEN` 后，在页面的会话鉴权入口输入同一令牌。API 请求携带 Bearer 头；令牌仅保存在当前页面内存，刷新后重新输入。不要把令牌改成 `VITE_*` 变量或写入前端代码。生产必须配置非占位值。
+默认真实模式下采用 DSH 风格「账号密码 + SQLite `auth_sessions` `HttpOnly; SameSite=Lax` Cookie + 失败限流」全站门禁，支持多账号数据隔离与「设备会话」实时查看/踢出。若需自动化脚本直连，仍可配置 `APP_AUTH_TOKEN` 并通过 Bearer 头或在弹窗「服务令牌」标签接入。生产部署严禁提交真实 `.env` 或明文口令。
 
 ### AI 服务变量（M1 多模态识别与抽取）
 
