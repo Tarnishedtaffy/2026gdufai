@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuthSession } from '../composables/useAuthSession';
+
 interface NavItem {
   path: string;
   label: string;
@@ -9,6 +11,7 @@ defineProps<{
   active: string;
 }>();
 
+const auth = useAuthSession();
 const navItems: NavItem[] = [
   { path: '/', label: '首页', shortLabel: '首页' },
   { path: '/capture', label: '智能记账', shortLabel: '记账' },
@@ -38,15 +41,21 @@ const navItems: NavItem[] = [
           <span class="label-short" aria-hidden="true">{{ item.shortLabel }}</span>
         </RouterLink>
       </div>
-      <RouterLink
-        to="/assistant"
-        class="assistant-link"
-        :class="{ 'is-active': active === '/assistant' }"
-        aria-label="AI 助手"
-        :aria-current="active === '/assistant' ? 'page' : undefined"
-      >
-        问问其喵
-      </RouterLink>
+      <div class="nav-right">
+        <RouterLink
+          to="/assistant"
+          class="assistant-link"
+          :class="{ 'is-active': active === '/assistant' }"
+          aria-label="AI 助手"
+          :aria-current="active === '/assistant' ? 'page' : undefined"
+        >
+          问问其喵
+        </RouterLink>
+        <button type="button" class="auth-chip" aria-label="登录或切换账号" @click="auth.openLogin()">
+          <span class="auth-avatar" aria-hidden="true">{{ auth.avatarInitial.value }}</span>
+          <span class="auth-name">{{ auth.authenticated.value ? auth.displayName.value : '登录' }}</span>
+        </button>
+      </div>
     </nav>
   </header>
 </template>
@@ -110,6 +119,12 @@ const navItems: NavItem[] = [
   border-color: var(--color-primary);
 }
 
+.nav-right { display: flex; align-items: center; gap: var(--space-2); }
+.auth-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--size-touch); padding: 4px 10px; border-radius: var(--radius-pill); border: var(--border-width) solid var(--color-border); background: var(--cosmos-glass-fill); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; white-space: nowrap; }
+.auth-avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(165, 180, 252, 0.24); color: var(--cosmos-ice); font-weight: 700; font-size: 11px; }
+@media (max-width: 767px) {
+  .auth-name { display: none; }
+}
 .label-short {
   display: none;
 }

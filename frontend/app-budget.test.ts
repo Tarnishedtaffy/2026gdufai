@@ -88,20 +88,30 @@ it('切换月份时退出编辑态，不会把旧预算保存到新月份', asyn
   }
 });
 
-it('校验预算金额与阈值，合法输入按分提交', async () => {
+it('校验预算金额与内联 0–100 阈值，非法输入实时置灰，0 表示关闭提醒', async () => {
   const mounted = mountUi(BudgetForm, { month: '2026-11', categories, editing: null });
   try {
-    const form = allNodes(mounted.root).find((node) => node.kind === 'form');
-    if (!form) {
-      throw new Error('找不到预算表单');
-    }
+    const form = allNodes(mounted.root).find((node) => node.kind === 'form')!;
+    const submitBtn = allNodes(mounted.root).find((node) => node.kind === 'button' && node.props.type === 'submit')!;
+    expect(submitBtn.props.disabled).toBe(true);
+
     await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '0');
-    await dispatch(form, 'submit');
     expect(visibleText(mounted.root)).toContain('请输入大于 0 的预算金额');
+    expect(submitBtn.props.disabled).toBe(true);
+    await dispatch(form, 'submit');
     expect(putBudget).not.toHaveBeenCalled();
 
     await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '1200.50');
-    await dispatch(findNode(mounted.root, 'budget-thresholds'), 'input', '100,80,80');
+    expect(submitBtn.props.disabled).toBe(false);
+
+    // 输入非法阈值 > 100 时按钮实时置灰并显示报错
+    await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '150');
+    expect(submitBtn.props.disabled).toBe(true);
+    expect(visibleText(mounted.root)).toContain('0–100');
+
+    await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '75');
+    await dispatch(findNode(mounted.root, 'budget-full-threshold'), 'input', '100');
+    expect(submitBtn.props.disabled).toBe(false);
     await dispatch(form, 'submit');
     await settle();
 
@@ -110,7 +120,7 @@ it('校验预算金额与阈值，合法输入按分提交', async () => {
       scope: 'total',
       categoryId: null,
       amountCents: 120050,
-      alertThresholds: [80, 100],
+      alertThresholds: [75, 100],
     });
   } finally {
     mounted.unmount();
@@ -166,21 +176,21 @@ it('BudgetView 使用 dialog 弹窗控制表单显隐，且 BudgetForm 支持 80
   }
 });
 +
-it('展示默认阈值含义，接受手机输入的逗号和百分号，留空关闭提醒', async () => {
+it('输入 0 视为关闭对应提醒并过滤为有效阈值数组，全部置 0 提交空数组', async () => {
   const mounted = mountUi(BudgetForm, { month: '2026-11', categories, editing: null });
   try {
-    const help = visibleText(findNode(mounted.root, 'budget-threshold-help'));
-    expect(visibleText(mounted.root)).toContain('80% 提前提醒');
-    expect(visibleText(mounted.root)).toContain('100% 用完提醒');
-    expect(help).toContain('留空关闭提醒');
     const form = allNodes(mounted.root).find((node) => node.kind === 'form')!;
+    const submitBtn = allNodes(mounted.root).find((node) => node.kind === 'button' && node.props.type === 'submit')!;
     await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '100.00');
-    await dispatch(findNode(mounted.root, 'budget-thresholds'), 'input', '100%，80％');
+    await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '0');
+    expect(visibleText(mounted.root)).toContain('0% 表示关闭该项提醒');
+    expect(submitBtn.props.disabled).toBe(false);
     await dispatch(form, 'submit');
-    expect(putBudget).toHaveBeenLastCalledWith(expect.objectContaining({ alertThresholds: [80, 100] }));
+    expect(putBudget).toHaveBeenLastCalledWith(expect.objectContaining({ alertThresholds: [100] }));
 
     await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '100.00');
-    await dispatch(findNode(mounted.root, 'budget-thresholds'), 'input', '');
+    await dispatch(findNode(mounted.root, 'budget-early-threshold'), 'input', '0');
+    await dispatch(findNode(mounted.root, 'budget-full-threshold'), 'input', '0');
     await dispatch(form, 'submit');
     expect(putBudget).toHaveBeenLastCalledWith(expect.objectContaining({ alertThresholds: [] }));
   } finally {

@@ -284,3 +284,25 @@ export interface TransactionQuery {
   entryType?: 'normal' | 'refund' | 'repayment' | 'all';
   keyword?: string | null;
 }
+
+export interface PatchTransactionInput {
+  categoryId?: number;
+  amountCents?: number;
+  merchant?: string;
+  occurredAt?: string;
+}
+
+export interface PatchedTransaction {
+  id: string;
+  direction: Direction;
+  amountCents: number;
+  merchant: string | null;
+  occurredAt: string;
+  status: string;
+  category: { id: number; name: string; kind: Direction } | null;
+}
+
+export interface VoidTransactionResult {
+  id: string;
+  status: 'void';
+}

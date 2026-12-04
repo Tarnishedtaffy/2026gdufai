@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { TransactionItem } from '../../types/contract';
+import { formatMerchantDisplay } from '../../utils/merchant';
 import { formatCents } from '../../utils/money';
 import type { HudAnchor } from '../cosmos/andromeda-tx-data';
 import { createAndromedaTxEngine, type AndromedaTxController } from '../cosmos/andromeda-tx-engine';
@@ -112,7 +113,7 @@ onBeforeUnmount(() => {
         </span>
         <span class="pod-rel">关联星群 {{ relatedCount }} 笔</span>
       </div>
-      <div class="pod-title">{{ activeTx.merchant ?? '未命名账单' }}</div>
+      <div class="pod-title">{{ formatMerchantDisplay(activeTx).label }}</div>
       <div class="pod-meta">
         <span>{{ activeTx.occurredDate }}</span>
         <strong class="pod-amt">{{ formatTxAmount(activeTx) }}</strong>

@@ -427,3 +427,23 @@
 - **人工审核**：待审核
 - **遗留问题**：#105 长回复截断待修；`PROMPT_VERSION_ASSISTANT` 未随 prompt 更新；M2 v1.9 正式复核记录仍待补
 
+### LOG-Tarnishedtaffy-20261204-02
+
+- **时间**：2026-12-04 10:47（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (XHigh)
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：仿照 ChatGPT 重构保留 3D 星空的首页工作台、新增 DeepSeek Harness 风格登录界面，并修复 AI 对话、账单明细、消费统计、月度预算与智能记账五大模块前端问题
+- **关键提示词**：「确认这个会话的任务执行」（承接会话 `星空视觉网站重构方案确认` 的 7 阶段方案与 5 项决策：A / 是 / 1 / 是 / 是）
+- **代理做了什么**：
+  - 全局令牌与弹层：`frontend/src/styles/tokens.css` 新增 `--color-modal-bg`、`--color-modal-backdrop`、`--color-input-bg`、`--color-sidebar-bg` 及暗色 `<select>` 下拉项样式；`CaptureConfirmDialogs.vue` 与 `BudgetView.vue` 弹窗切换深空实底毛玻璃
+  - 接口与工具补齐：`contract.ts`、`api/index.ts`、`mock/edit.ts`、`mock/db.ts` 补齐 `PATCH /api/transactions/:id` 与 `POST /api/transactions/:id/void`；`mock/stats.ts` 修复 `direction='all'` 类别占比分母；新增 `utils/merchant.ts`（统一替换「未知账号」「未命名账单」并标记未填商户）与 `utils/local-capture-parser.ts`
+  - DeepSeek Harness 登录系统：新增 `useAuthSession.ts` 与 `AuthHarnessModal.vue`（支持 `/?auth=login`、Token 实时校验与免密直连、本地演示昵称登录与退出、401 自动唤起），更新 `AppNav.vue` 与 `App.vue`
+  - ChatGPT 首页与 AI 对话升级：重构 `HomeView.vue`（保留 `HomeCosmos.vue` 3D 星空背景，移除 `HomeClockNav.vue`）+ 新增 `ChatSidebar.vue`、`ChatComposer.vue`（文件上传与 24kHz WAV 语音录音）、`ChatMessageStream.vue`、`ChatInlineDraftCard.vue`、`useChatAutoScroll.ts`、`useChatSessions.ts`；升级 `useAssistantChat.ts`、`AssistantView.vue`、`AssistantFloatWindow.vue`（`:hidden` 保活与滚动位置恢复）
+  - 四大业务模块修复：`TransactionsView.vue`、`TransactionsQueryToolbar.vue`、`TransactionsTimeFilter.vue`、`TransactionEditDialog.vue`、`tx-query-helpers.ts`、`andromeda-tx-engine.ts`（编辑/作废、多选分类常驻、年月日/近7天/自定义时间筛选、四态排序、星云匀速自转）；`StatsView.vue` 与 `StatsCategoryPanel.vue`（补总收入 KPI、支出/收入分类切换、双柱趋势图）；`BudgetForm.vue`（内联 0–100 阈值输入框、非法置灰、`0` 过滤映射）；`CaptureView.vue`、`CaptureDraftCard.vue`、`CaptureAttachmentEntry.vue`、`capture-form.ts`（默认自然语言智能解析、5 字段全可编、已入库修改、退回草稿重新编辑）
+  - 测试同步与回归：更新 `app-home.test.ts`、`app-nav.test.ts`、`app-assistant-window.test.ts`、`app-budget.test.ts`、`app-stats-period.test.ts`、`app-runtime.test.ts`、`test-support/app-renderer.ts`，新增 `app-auth-harness.test.ts` 与 `app-redesign-fixes.test.ts`
+- **决策**：采用方案 A（纯前端内存会话 + 实时校验 `APP_AUTH_TOKEN`）不改后端与契约；首页完全替换为 ChatGPT 工作台并完整保留 3D 星空底层；预算内联阈值允许 `0–100` 输入并在提交时过滤 `0` 避免触发契约 422；悬浮窗用 `:hidden` 保活并记忆 `scrollTop` 兼容无 `.style` 的 `TestNode` 渲染器
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 全绿；`pnpm --filter frontend test` 30 文件 159 项全过（含 `bugtest.test.ts` 与 3 处 Canvas 白名单门禁）；`pnpm --filter @gduf/backend test` 39 文件 395 项全过；`pnpm --filter frontend build` 与 `VITE_USE_MOCK=false pnpm --filter frontend build` 均成功；浏览器 `1280×800` 与 `390×844` 全页实测 0 控制台报错、0 横向溢出，点击发送按钮与回车提交均正常出草稿并自动滚底
+- **人工审核**：待审核
+- **遗留问题**：`mobile /transactions` 在 390px 宽度下星图容器内悬浮星标长文案会在容器右边缘内裁切（无页面溢出）；未执行 `git push` 或提 PR，待确认后推送
+
+
