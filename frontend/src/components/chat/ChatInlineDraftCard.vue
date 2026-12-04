@@ -7,7 +7,7 @@ import { getDemoUserId } from '../../api/request';
 import { useCategories } from '../../composables/useCategories';
 import { captureContextKey, useCaptureFlow } from '../../composables/useCaptureFlow';
 import type { PatchedTransaction, TransactionItem } from '../../types/contract';
-import { nowIso, parseDateTime, toDatetimeLocal } from '../../utils/datetime';
+import { deviceDateTimeLocal, deviceNowIso, parseDateTime, toDatetimeLocal } from '../../utils/datetime';
 import { centsToYuanNumber, yuanToCents } from '../../utils/money';
 import TransactionEditDialog from '../transactions/TransactionEditDialog.vue';
 
@@ -30,7 +30,7 @@ const editTarget = ref<{ idx: number; tx: TransactionItem } | null>(null);
 watch(() => props.drafts, (list) => {
   rows.splice(0, rows.length, ...list.map(d => ({
     rawText: d.rawText, amount: d.amount === null ? '' : String(d.amount),
-    merchant: d.merchant ?? '', occurredAt: toDatetimeLocal(d.occurredAt),
+    merchant: d.merchant ?? '', occurredAt: toDatetimeLocal(d.occurredAt) || deviceDateTimeLocal(),
     direction: d.direction, modality: d.modality, sourceRef: d.sourceRef,
     saving: false, error: null, result: null, voided: false,
   })));
@@ -49,7 +49,7 @@ async function confirmOne(idx: number): Promise<void> {
   if (!row.direction) { row.error = '请选择收支方向。'; return; }
   row.saving = true;
   try {
-    const sentAt = nowIso();
+    const sentAt = deviceNowIso();
     const recordId = `r_chat_${crypto.randomUUID()}`;
     const res = await importBatch({
       version: 1,
@@ -87,7 +87,7 @@ async function openEdit(idx: number): Promise<void> {
   if (!row?.result?.transactionId) return;
   await loadCategories();
   const cents = yuanToCents(row.amount.trim()) ?? 100;
-  const iso = row.result.occurredAt ?? parseDateTime(row.occurredAt).value ?? nowIso();
+  const iso = row.result.occurredAt ?? parseDateTime(row.occurredAt).value ?? deviceNowIso();
   editTarget.value = {
     idx,
     tx: {
@@ -166,9 +166,9 @@ function goCapturePage(): void {
 .inline-drafts { display: flex; flex-direction: column; gap: 8px; padding-top: var(--space-2); border-top: var(--border-width) solid var(--color-border); }
 .draft-item { padding: 10px; border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.03); border: var(--border-width) solid rgba(244, 242, 255, 0.12); display: flex; flex-direction: column; gap: 8px; }
 .draft-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.draft-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--cosmos-slate); }
+.draft-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--cosmos-slate); min-width: 0; }
 .draft-grid .span-2 { grid-column: 1 / -1; }
-.draft-grid input, .draft-grid select { min-height: 34px; min-width: 0; padding: 4px 8px; border-radius: var(--radius-sm); border: var(--border-width) solid var(--color-border); background: var(--color-input-bg); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); }
+.draft-grid input, .draft-grid select { width: 100%; min-height: 34px; min-width: 0; padding: 4px 8px; border-radius: var(--radius-sm); border: var(--border-width) solid var(--color-border); background: var(--color-input-bg); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); }
 .draft-actions, .confirmed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .confirm-btn, .mini-btn { min-height: 32px; padding: 4px 12px; border-radius: var(--radius-pill); border: 0; background: var(--color-primary); color: var(--color-primary-contrast); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
 .mini-btn { background: rgba(165, 180, 252, 0.16); color: var(--cosmos-lunar); border: var(--border-width) solid rgba(165, 180, 252, 0.32); }
@@ -176,4 +176,5 @@ function goCapturePage(): void {
 .cat-tag { padding: 2px 8px; border-radius: var(--radius-pill); background: rgba(125, 226, 176, 0.14); color: var(--color-success); }
 .draft-err { margin: 0; font-size: var(--text-xs); color: var(--color-danger); }
 .draft-link { align-self: flex-start; font-size: var(--text-xs); font-weight: 600; color: var(--color-primary); text-decoration: none; }
+@media (max-width: 600px) { .draft-grid { grid-template-columns: 1fr; } .draft-grid input, .draft-grid select { min-height: var(--size-touch); font-size: var(--text-base); } }
 </style>

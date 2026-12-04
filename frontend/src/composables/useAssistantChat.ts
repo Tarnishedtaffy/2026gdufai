@@ -7,7 +7,7 @@ import { recognize, uploadCaptureFile } from '../api/capture';
 import { isMockEnabled } from '../api/request';
 import { DEMO_TODAY } from '../mock/data';
 import { answerKeywordQuery, answerQuestion, planLedgerQuery } from '../query';
-import { nowIso } from '../utils/datetime';
+import { deviceDateKey } from '../utils/datetime';
 import { createMockAttachmentDraft, looksLikeCaptureIntent, parseLocalCaptureText } from '../utils/local-capture-parser';
 import { useChatSessions, type ChatThread } from './useChatSessions';
 
@@ -99,7 +99,7 @@ export function createAssistantChat(
         if (Array.isArray(res.drafts) && res.drafts.length > 0) deliverDrafts(res.drafts, res.reply, run, prep);
         else pushMsg({ role: 'assistant', kind: 'answer', text: res.reply });
       } else if (mode.value === 'capture' || looksLikeCaptureIntent(text)) {
-        deliverDrafts([parseLocalCaptureText(text, nowIso().slice(0, 10))], '已为你解析出 1 条待确认草稿，可在下方直接修改并入库：', run, prep);
+        deliverDrafts([parseLocalCaptureText(text, deviceDateKey())], '已为你解析出 1 条待确认草稿，可在下方直接修改并入库：', run, prep);
       } else {
         const plan = planLedgerQuery(text, await getCategories(), DEMO_TODAY);
         const reply = plan.mode === 'stats'
@@ -120,7 +120,7 @@ export function createAssistantChat(
         const drafts = await recognize(uploaded, signal);
         if (run === runId) deliverDrafts(drafts, `已识别附件「${file.name}」，可直接核对后确认入库：`, run, prep);
       } else {
-        deliverDrafts([createMockAttachmentDraft(file, note, nowIso().slice(0, 10))], `已为「${file.name}」生成本地演示草稿，可直接编辑后入库：`, run, prep);
+        deliverDrafts([createMockAttachmentDraft(file, note, deviceDateKey())], `已为「${file.name}」生成本地演示草稿，可直接编辑后入库：`, run, prep);
       }
     });
   }

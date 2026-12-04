@@ -1,5 +1,5 @@
 import type { CaptureDraft } from '@gduf/capture-flow';
-import { parseDateTime } from '../../utils/datetime';
+import { deviceDateKey, deviceNowIso, parseDateTime } from '../../utils/datetime';
 import { centsToYuanNumber, yuanToCents } from '../../utils/money';
 
 export type CaptureEditableField = 'amount' | 'merchant' | 'direction' | 'occurredAt' | 'rawText';
@@ -31,6 +31,21 @@ export function parseCaptureEdit(field: CaptureEditableField, input: string | nu
   }
   const parsed = parseDateTime(raw);
   return parsed.error ? { patch: null, error: parsed.error } : { patch: { occurredAt: parsed.value }, error: null };
+}
+
+/** 为缺失发生时间的草稿补齐当前主设备日期时间。 */
+export function withDefaultDeviceOccurredAt(drafts: CaptureDraft[]): CaptureDraft[] {
+  const fallback = deviceNowIso();
+  return drafts.map(d => (d.occurredAt ? d : { ...d, occurredAt: fallback }));
+}
+
+/** 生成两条基于主设备今日日期的虚构示例草稿。 */
+export function createSampleDrafts(today = deviceDateKey()): CaptureDraft[] {
+  const c = { merchant: null, direction: 'expense' as const, confidence: null, modality: 'text' as const, sourceRef: null };
+  return [
+    { ...c, rawText: '虚构示例：午饭 24.5 元', amount: 24.5, occurredAt: `${today}T12:00:00+08:00` },
+    { ...c, rawText: '虚构示例：咖啡，金额待补', amount: null, occurredAt: `${today}T15:00:00+08:00` },
+  ];
 }
 
 /** 从记录重构标准 8 字段可编辑草稿，用于被退回/拒绝后重新编辑。 */

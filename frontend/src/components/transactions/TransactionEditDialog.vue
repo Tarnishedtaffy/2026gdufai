@@ -2,7 +2,7 @@
 import { computed, inject, nextTick, ref, watch } from 'vue';
 import { patchTransaction, voidTransaction } from '../../api/index';
 import type { CategoryItem, PatchedTransaction, TransactionItem } from '../../types/contract';
-import { parseDateTime, toDatetimeLocal } from '../../utils/datetime';
+import { deviceDateTimeLocal, parseDateTime, toDatetimeLocal } from '../../utils/datetime';
 import { isPlaceholderMerchant } from '../../utils/merchant';
 import { toYuanInput, yuanToCents } from '../../utils/money';
 
@@ -34,7 +34,7 @@ watch(() => [props.open, props.transaction] as const, async ([isOpen, tx]) => {
   merchant.value = isPlaceholderMerchant(tx.merchant) ? '' : (tx.merchant ?? '');
   amountYuan.value = toYuanInput(tx.amountCents);
   categoryId.value = tx.category?.id ?? props.categories[0]?.id ?? null;
-  occurredAt.value = toDatetimeLocal(tx.occurredAt);
+  occurredAt.value = toDatetimeLocal(tx.occurredAt) || deviceDateTimeLocal();
   error.value = null;
   confirmVoid.value = false;
 }, { immediate: true });
@@ -112,7 +112,7 @@ async function handleVoid(): Promise<void> {
       </div>
       <p v-if="directionSwitchHint" class="hint-warn">切换至{{ selectedCategory?.kind === 'income' ? '收入' : '支出' }}类别后，保存将同步更新收支方向。</p>
       <label class="field" for="tx-edit-time">
-        <span>发生时间（北京时间）</span>
+        <span>发生日期与时间</span>
         <input id="tx-edit-time" v-model="occurredAt" type="datetime-local" step="1" />
       </label>
       <p v-if="error" class="alert-err" role="alert">{{ error }}</p>
@@ -147,5 +147,5 @@ async function handleVoid(): Promise<void> {
 .btn-danger { color: var(--color-danger); border-color: rgba(243, 163, 163, 0.4); }
 .btn-danger.is-solid { background: var(--color-danger); color: var(--cosmos-void); font-weight: 600; }
 .btn-primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; padding: var(--space-2) var(--space-4); }
-@media (max-width: 600px) { .edit-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .edit-grid { grid-template-columns: 1fr; } .field input, .field select { font-size: var(--text-base); } }
 </style>

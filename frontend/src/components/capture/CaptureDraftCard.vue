@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type Ref } from 'vue';
 import type { CaptureDraft, CaptureSnapshot } from '@gduf/capture-flow';
-import { normalizeIsoOffset, fmtDateTime } from '../../utils/datetime';
+import { deviceDateTimeLocal, fmtDateTime, normalizeIsoOffset } from '../../utils/datetime';
 import { parseCaptureEdit, type CaptureEditableField } from './capture-form';
 
 const props = defineProps<{
@@ -60,6 +60,10 @@ function change(field: CaptureEditableField): void {
   error.value = Object.values(fieldErrors.value)[0] ?? null;
   emit('change', props.row.record.recordId, parsed.patch, error.value);
 }
+function fillDeviceNow(): void {
+  occurredAt.value = deviceDateTimeLocal(new Date(), true);
+  change('occurredAt');
+}
 </script>
 
 <template>
@@ -76,7 +80,10 @@ function change(field: CaptureEditableField): void {
           </select>
         </label>
         <label :for="`draft-merchant-${index}`">商户（未知留空）<input :id="`draft-merchant-${index}`" v-model="merchant" @input="change('merchant')" /></label>
-        <label :for="`draft-time-${index}`">发生时间（北京时间，未知留空）<input :id="`draft-time-${index}`" v-model="occurredAt" type="datetime-local" step="1" @input="change('occurredAt')" /></label>
+        <label :for="`draft-time-${index}`">
+          <span class="time-head">发生日期与时间（默认主设备日期）<button v-if="editable" type="button" class="now-chip" @click="fillDeviceNow">设为此刻</button></span>
+          <input :id="`draft-time-${index}`" v-model="occurredAt" type="datetime-local" step="1" @input="change('occurredAt')" />
+        </label>
         <label :for="`draft-raw-${index}`" class="span-2">原始文本 / 备注<input :id="`draft-raw-${index}`" v-model="rawText" @input="change('rawText')" /></label>
       </div>
     </fieldset>
@@ -105,8 +112,10 @@ h2 { margin: 0; font-size: var(--text-lg); }
 fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .span-2 { grid-column: 1 / -1; }
-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); }
-input, select { min-height: var(--size-touch); padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); min-width: 0; background: var(--color-input-bg); color: var(--color-text); }
+label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); min-width: 0; }
+.time-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.now-chip { padding: 1px 8px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(199, 231, 255, 0.25); background: rgba(165, 180, 252, 0.12); color: var(--cosmos-ice); font: inherit; font-size: 11px; cursor: pointer; }
+input, select { width: 100%; min-height: var(--size-touch); padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); min-width: 0; background: var(--color-input-bg); color: var(--color-text); }
 .error, .blocking { color: var(--color-danger); margin: 0; font-size: var(--text-sm); }
 .warning { color: var(--color-warning); }
 .receipt { margin-top: var(--space-1); font-size: var(--text-sm); }

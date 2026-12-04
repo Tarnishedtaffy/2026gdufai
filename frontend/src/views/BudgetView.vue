@@ -3,7 +3,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue';
 import { deleteBudget, getBudgets } from '../api/index';
 import { useCategories } from '../composables/useCategories';
 import type { BudgetItem } from '../types/contract';
-import { nowIso } from '../utils/datetime';
+import { deviceDateKey } from '../utils/datetime';
 import AmountText from '../components/AmountText.vue';
 import BudgetForm from '../components/BudgetForm.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -12,7 +12,7 @@ import LoadingSkeleton from '../components/LoadingSkeleton.vue';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const { categories, loadCategories } = useCategories();
-const month = ref(nowIso().slice(0, 7));
+const month = ref(deviceDateKey().slice(0, 7));
 const budgets = ref<BudgetItem[]>([]);
 const editing = ref<BudgetItem | null>(null);
 const dialogOpen = ref(false);

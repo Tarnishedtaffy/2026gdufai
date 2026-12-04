@@ -7,6 +7,8 @@ import { formatMerchantDisplay } from './src/utils/merchant';
 import { parseLocalCaptureText } from './src/utils/local-capture-parser';
 import { resolveTimeFilterRange } from './src/components/transactions/tx-query-helpers';
 import { createAndromedaTxEngine } from './src/components/cosmos/andromeda-tx-engine';
+import { deviceDateKey, deviceDateTimeLocal, deviceNowIso } from './src/utils/datetime';
+import ChatInlineDraftCard from './src/components/chat/ChatInlineDraftCard.vue';
 import TransactionsView from './src/views/TransactionsView.vue';
 import CaptureView from './src/views/CaptureView.vue';
 import { allNodes, dispatch, findNode, mountCaptureApp, mountUi, stubCaptureFetch, visibleText } from './test-support/app-renderer';
@@ -49,6 +51,9 @@ it('账单明细：统一美化“未知账号”/空商户，多选分类不消
     await new Promise(r => setTimeout(r, 0));
     await nextTick();
     const pills = allNodes(mounted.root).filter(n => n.kind === 'button' && typeof n.props.class === 'string' && n.props.class.includes('legend-pill'));
+    const getBarSig = () => allNodes(mounted.root).filter(n => typeof n.props.class === 'string' && n.props.class.includes('corpus-seg')).map(n => JSON.stringify(n.props.style));
+    const barBefore = getBarSig();
+    expect(barBefore.length).toBeGreaterThan(0);
     expect(pills.length).toBeGreaterThanOrEqual(MOCK_CATEGORIES.length);
     const diningPill = pills.find(p => visibleText(p).includes('餐饮'))!;
     await dispatch(diningPill, 'click');
@@ -56,6 +61,25 @@ it('账单明细：统一美化“未知账号”/空商户，多选分类不消
     await nextTick();
     const pillsAfter = allNodes(mounted.root).filter(n => n.kind === 'button' && typeof n.props.class === 'string' && n.props.class.includes('legend-pill'));
     expect(pillsAfter.length).toBe(pills.length);
+    expect(String(pillsAfter.find(p => visibleText(p).includes('餐饮'))?.props.class)).toContain('is-active');
+    expect(getBarSig()).toEqual(barBefore);
+
+    const trafficPill = pillsAfter.find(p => visibleText(p).includes('交通'))!;
+    await dispatch(trafficPill, 'click');
+    await new Promise(r => setTimeout(r, 0));
+    await nextTick();
+    const pillsAfterTwo = allNodes(mounted.root).filter(n => n.kind === 'button' && typeof n.props.class === 'string' && n.props.class.includes('legend-pill'));
+    expect(String(pillsAfterTwo.find(p => visibleText(p).includes('餐饮'))?.props.class)).toContain('is-active');
+    expect(String(pillsAfterTwo.find(p => visibleText(p).includes('交通'))?.props.class)).toContain('is-active');
+    expect(getBarSig()).toEqual(barBefore);
+
+    const resetPill = allNodes(mounted.root).find(n => n.kind === 'button' && typeof n.props.class === 'string' && n.props.class.includes('legend-reset'))!;
+    await dispatch(resetPill, 'click');
+    await new Promise(r => setTimeout(r, 0));
+    await nextTick();
+    const pillsReset = allNodes(mounted.root).filter(n => n.kind === 'button' && typeof n.props.class === 'string' && n.props.class.includes('legend-pill'));
+    expect(pillsReset.some(p => String(p.props.class).includes('is-active'))).toBe(false);
+    expect(getBarSig()).toEqual(barBefore);
     expect(visibleText(mounted.root)).toContain('交通');
 
     // 每条普通账单有编辑按钮并能打开编辑弹窗
@@ -142,7 +166,43 @@ it('智能记账：输入“中午吃饭花了 20 块”自动解析，5 字段�
     expect(visibleText(cap.root)).toContain('待确认草稿');
     expect(findNode(cap.root, 'draft-merchant-0').value).toBe('小卖部');
     expect(findNode(cap.root, 'draft-raw-0').value).toBe('被退回测试记账');
+    const resetBtn = allNodes(cap.root).find(n => n.kind === 'button' && visibleText(n).trim() === '重新填写');
+    if (resetBtn) await dispatch(resetBtn, 'click');
   } finally {
     cap.unmount();
+  }
+});
+
+it('发生日期默认使用主设备日期，文本解析与对话草稿同步适配', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 4, 11, 30, 0));
+  vi.stubEnv('VITE_USE_MOCK', 'true');
+  try {
+    expect(deviceDateKey()).toBe('2026-12-04');
+    expect(deviceDateTimeLocal()).toBe('2026-12-04T11:30');
+    expect(deviceNowIso()).toBe('2026-12-04T11:30:00+08:00');
+
+    const ui = mountUi(CaptureView, {});
+    try {
+      expect(findNode(ui.root, 'cap-time').value).toBe('2026-12-04T11:30');
+      await dispatch(findNode(ui.root, 'cap-raw'), 'input', '买咖啡 25 块');
+      await dispatch(allNodes(ui.root).find(n => n.kind === 'form')!, 'submit');
+      await nextTick();
+      expect(findNode(ui.root, 'draft-time-0').value).toBe('2026-12-04T11:30:00');
+    } finally {
+      ui.unmount();
+    }
+
+    const inline = mountUi(ChatInlineDraftCard, {
+      drafts: [{ rawText: '瑞幸咖啡 18 元', amount: 18, merchant: '瑞幸', occurredAt: null, direction: 'expense', confidence: 0.9, modality: 'text', sourceRef: null }],
+    });
+    try {
+      const dtInput = allNodes(inline.root).find(n => n.kind === 'input' && n.props.type === 'datetime-local')!;
+      expect(dtInput.value).toBe('2026-12-04T11:30');
+    } finally {
+      inline.unmount();
+    }
+  } finally {
+    vi.useRealTimers();
   }
 });

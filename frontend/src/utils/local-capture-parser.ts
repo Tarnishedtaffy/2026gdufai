@@ -1,5 +1,5 @@
 import type { CaptureDraft } from '@gduf/capture-flow';
-import { nowIso, recent7Keys } from './datetime';
+import { deviceDateKey, deviceNowIso, recent7Keys } from './datetime';
 
 const QUERY_STOP_RE = /[？?]|多少|几笔|哪类|怎么|为何|为什么|预算|统计|分析|查一下|看看|帮我查/;
 const INCOME_KW_RE = /工资|报销|兼职|收到|入账|奖金|收入|津贴|补贴|发薪|收款|转入/;
@@ -29,7 +29,9 @@ function parseRelativeTime(text: string, anchorDate: string): string | null {
   else if (/晚上|晚饭|晚餐|昨晚|今晚/.test(text)) timePart = '19:30:00';
   else if (/夜宵|凌晨/.test(text)) timePart = '22:00:00';
 
-  if (dayOffset === null && timePart === null) return null;
+  if (dayOffset === null && timePart === null) {
+    return anchorDate === deviceDateKey() ? deviceNowIso() : `${anchorDate}T12:00:00+08:00`;
+  }
   const dateKey = shiftDateKey(anchorDate, dayOffset ?? 0);
   return `${dateKey}T${timePart ?? '12:00:00'}+08:00`;
 }
@@ -42,7 +44,7 @@ export function looksLikeCaptureIntent(text: string): boolean {
 }
 
 /** 本地自然语言记账解析（用于 Mock 演示模式及离线兜底）。 */
-export function parseLocalCaptureText(rawText: string, anchorDate = nowIso().slice(0, 10)): CaptureDraft {
+export function parseLocalCaptureText(rawText: string, anchorDate = deviceDateKey()): CaptureDraft {
   const text = rawText.trim();
   const amountMatch = EXPLICIT_AMOUNT_RE.exec(text) ?? AMOUNT_RE.exec(text);
   let amount: number | null = null;
@@ -84,7 +86,7 @@ export function parseLocalCaptureText(rawText: string, anchorDate = nowIso().sli
 }
 
 /** 为 Mock 模式的图片/音频附件生成可编辑待确认草稿。 */
-export function createMockAttachmentDraft(file: File, caption = '', anchorDate = nowIso().slice(0, 10)): CaptureDraft {
+export function createMockAttachmentDraft(file: File, caption = '', anchorDate = deviceDateKey()): CaptureDraft {
   const isAudio = file.type.startsWith('audio/') || /\.(wav|mp3|m4a|webm|ogg)$/i.test(file.name);
   const modality: CaptureDraft['modality'] = isAudio ? 'voice' : 'image';
   const note = caption.trim();
@@ -97,7 +99,7 @@ export function createMockAttachmentDraft(file: File, caption = '', anchorDate =
   return {
     amount: isAudio ? 20 : 38.5,
     merchant: isAudio ? '语音记账商户' : '小票识别商户',
-    occurredAt: `${recent[recent.length - 1] ?? anchorDate}T12:00:00+08:00`,
+    occurredAt: anchorDate === deviceDateKey() ? deviceNowIso() : `${recent[recent.length - 1] ?? anchorDate}T12:00:00+08:00`,
     direction: 'expense',
     confidence: 0.72,
     rawText: label,

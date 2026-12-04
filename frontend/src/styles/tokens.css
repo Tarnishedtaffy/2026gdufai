@@ -146,6 +146,30 @@ select optgroup {
   color: #f4f2ff;
 }
 
+input[type="date"],
+input[type="month"],
+input[type="datetime-local"] {
+  color-scheme: dark;
+  max-width: 100%;
+  min-width: 0;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.88) hue-rotate(190deg);
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  input[type="date"],
+  input[type="month"],
+  input[type="datetime-local"] {
+    font-size: max(16px, var(--text-base));
+    min-height: var(--size-touch);
+  }
+}
+
 :where(a, button, input, select, textarea, summary):focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;

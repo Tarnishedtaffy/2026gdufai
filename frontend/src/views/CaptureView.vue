@@ -7,7 +7,7 @@ import { isMockEnabled } from '../api/request';
 import { useCaptureFlow } from '../composables/useCaptureFlow';
 import { useCategories } from '../composables/useCategories';
 import type { PatchedTransaction, TransactionItem } from '../types/contract';
-import { nowIso, parseDateTime } from '../utils/datetime';
+import { deviceDateKey, deviceDateTimeLocal, nowIso, parseDateTime, subscribeDeviceDateRefresh } from '../utils/datetime';
 import { parseLocalCaptureText } from '../utils/local-capture-parser';
 import { yuanToCents, centsToYuanNumber } from '../utils/money';
 import CaptureAttachmentEntry from '../components/capture/CaptureAttachmentEntry.vue';
@@ -15,7 +15,7 @@ import CaptureConfirmDialogs from '../components/capture/CaptureConfirmDialogs.v
 import CaptureDraftCard from '../components/capture/CaptureDraftCard.vue';
 import CaptureRecognizer from '../components/capture/CaptureRecognizer.vue';
 import RecordingTree from '../components/capture/RecordingTree.vue';
-import { draftFromRecord } from '../components/capture/capture-form';
+import { createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
 import { usePossibleDuplicateReview } from '../components/capture/possibleDuplicate';
 import TransactionEditDialog from '../components/transactions/TransactionEditDialog.vue';
 
@@ -25,7 +25,8 @@ const { categories, loadCategories } = useCategories();
 const router = inject(routerKey, null);
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const showEntry = ref(snapshot.value.phase === 'empty'); const entryMode = ref<'manual' | 'ai'>('manual');
-const rawText = ref(''); const amountInput = ref(''); const merchantInput = ref(''); const occurredAtInput = ref('');
+const rawText = ref(''); const amountInput = ref(''); const merchantInput = ref('');
+const occurredAtInput = ref(deviceDateTimeLocal()); const occurredAtTouched = ref(false);
 const direction = ref<CaptureDraft['direction']>(null); const formError = ref<string | null>(null); const parsing = ref(false);
 const invalidRows = ref<Record<string, string>>({}); const activeFollowupId = ref<string | null>(null);
 const discardRequested = ref(false); const discardAcknowledged = ref(false);
@@ -41,22 +42,25 @@ const recordedBatchId = computed(() => {
 });
 const isMock = isMockEnabled();
 watch(() => snapshot.value.phase, () => { discardRequested.value = false; discardAcknowledged.value = false; });
-onBeforeUnmount(() => parseAbort?.abort());
+const stopClockSync = subscribeDeviceDateRefresh(() => { if (!occurredAtTouched.value) occurredAtInput.value = deviceDateTimeLocal(); });
+onBeforeUnmount(() => { parseAbort?.abort(); stopClockSync(); });
 
-const hasManual = (amt: string) => Boolean(amt || merchantInput.value.trim() || occurredAtInput.value.trim() || direction.value);
+const hasManual = (amt: string) => Boolean(amt || merchantInput.value.trim() || occurredAtTouched.value || direction.value);
+function resetDeviceTime(): void { occurredAtInput.value = deviceDateTimeLocal(); occurredAtTouched.value = false; }
 function prepareManual(): Promise<void> | void {
   formError.value = null;
   const text = rawText.value.trim();
   const rawAmount = amountInput.value.trim();
   if (!text) { formError.value = '请填写原始文本。'; return; }
   if (!hasManual(rawAmount)) {
-    if (isMock) { acceptDrafts([parseLocalCaptureText(text)]); return; }
+    const today = deviceDateKey();
+    if (isMock) { acceptDrafts([parseLocalCaptureText(text, today)]); return; }
     parsing.value = true; parseAbort?.abort(); const ctrl = new AbortController(); parseAbort = ctrl;
     return recognize(text, ctrl.signal).then(drafts => { if (!ctrl.signal.aborted) acceptDrafts(drafts); })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
         if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') { openAccessPanel(); formError.value = '请先验证访问令牌后再解析。'; return; }
-        acceptDrafts([parseLocalCaptureText(text)]);
+        acceptDrafts([parseLocalCaptureText(text, today)]);
       }).finally(() => { if (parseAbort === ctrl) parsing.value = false; });
   }
   if (rawAmount && !/^\d+(?:\.\d{1,2})?$/.test(rawAmount)) { formError.value = '金额请填写最多两位小数的元数值，未知时留空。'; return; }
@@ -66,11 +70,8 @@ function prepareManual(): Promise<void> | void {
   if (time.error) { formError.value = time.error; return; }
   acceptDrafts([{ amount: centsToYuanNumber(cents), merchant: merchantInput.value.trim() || null, occurredAt: time.value, direction: direction.value, confidence: null, rawText: rawText.value, modality: 'text', sourceRef: null }]);
 }
-function acceptDrafts(drafts: CaptureDraft[]): void { if (prepare(drafts)) { invalidRows.value = {}; showEntry.value = false; } }
-function prepareSamples(): void {
-  const c = { merchant: null, direction: 'expense' as const, confidence: null, modality: 'text' as const, sourceRef: null };
-  acceptDrafts([{ ...c, rawText: '虚构示例：午饭 24.5 元', amount: 24.5, occurredAt: '2026-11-16T12:00:00+08:00' }, { ...c, rawText: '虚构示例：咖啡，金额待补', amount: null, occurredAt: '2026-11-16T15:00:00+08:00' }]);
-}
+function acceptDrafts(drafts: CaptureDraft[]): void { if (prepare(withDefaultDeviceOccurredAt(drafts))) { invalidRows.value = {}; showEntry.value = false; } }
+function prepareSamples(): void { acceptDrafts(createSampleDrafts()); }
 function setFollowupWorking(id: string, working: boolean): void { if (working) activeFollowupId.value = id; else if (activeFollowupId.value === id) activeFollowupId.value = null; }
 async function confirmDrafts(acceptPossibleDuplicate = false): Promise<void> {
   if (busy.value || checkingDuplicates.value || recognizingFollowup.value || !canPrepare.value || Object.keys(invalidRows.value).length) return;
@@ -86,7 +87,7 @@ function edit(recordId: string, patch: Partial<CaptureDraft> | null, error: stri
 function newEntry(): void {
   const phase = snapshot.value.phase;
   if ((phase !== 'empty' && phase !== 'draft' && phase !== 'complete') || (phase !== 'empty' && !discard())) return;
-  showEntry.value = true; rawText.value = ''; amountInput.value = ''; merchantInput.value = ''; occurredAtInput.value = ''; direction.value = null;
+  showEntry.value = true; rawText.value = ''; amountInput.value = ''; merchantInput.value = ''; resetDeviceTime(); direction.value = null;
   formError.value = null; invalidRows.value = {}; discardRequested.value = false; discardAcknowledged.value = false;
 }
 function discardRetry(): void { if (retrying.value && !busy.value && discardAcknowledged.value && discard()) newEntry(); }
@@ -131,11 +132,11 @@ defineExpose({ acceptDrafts });
           <label for="cap-raw">原始文本<input id="cap-raw" v-model="rawText" placeholder="例如：中午吃饭花了 20 块" /></label>
           <label for="cap-amount">金额（元，留空自动解析）<input id="cap-amount" v-model="amountInput" inputmode="decimal" placeholder="24.50" /></label>
         </div>
-        <details class="more-fields"><summary>更多选项（方向 / 商户 / 时间）</summary>
+        <div class="date-row"><label class="date-field" for="cap-time"><span class="date-head">发生日期（默认主设备日期）<button type="button" class="sync-btn" @click="resetDeviceTime">同步此刻</button></span><input id="cap-time" v-model="occurredAtInput" type="datetime-local" @input="occurredAtTouched = true" /></label></div>
+        <details class="more-fields"><summary>更多选项（方向 / 商户）</summary>
           <div class="fields">
             <label for="cap-dir">收支方向<select id="cap-dir" v-model="direction"><option :value="null">自动推断/未知</option><option value="expense">支出</option><option value="income">收入</option></select></label>
             <label for="cap-merchant">商户（留空自动解析）<input id="cap-merchant" v-model="merchantInput" /></label>
-            <label for="cap-time">发生时间（北京时间，留空自动解析）<input id="cap-time" v-model="occurredAtInput" type="datetime-local" /></label>
           </div>
         </details>
         <p v-if="formError" class="alert" role="alert">{{ formError }}</p>
@@ -172,8 +173,8 @@ defineExpose({ acceptDrafts });
 <style scoped>
 .page, .head { display: flex; flex-direction: column; gap: var(--space-3); }
 .head { gap: var(--space-1); } .title, h2 { margin: 0; font-size: var(--text-xl); } h2 { font-size: var(--text-lg); }
-.head-row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.head-row { justify-content: space-between; }
+.head-row, .actions, .date-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.head-row, .date-head { justify-content: space-between; }
 .home-chat-link { font-size: var(--text-xs); font-weight: 600; color: var(--color-primary); text-decoration: none; padding: 6px 12px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(165, 180, 252, 0.28); background: rgba(165, 180, 252, 0.1); }
 .segmented { display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: flex-start; padding: var(--space-1); background: var(--color-surface-muted); border-radius: var(--radius-md); gap: var(--space-1); }
 .seg-option { position: relative; min-height: var(--size-touch); padding: 0 var(--space-3); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); font-size: var(--text-sm); cursor: pointer; color: var(--color-text-muted); }
@@ -182,10 +183,12 @@ defineExpose({ acceptDrafts });
 .entry { background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .entry[hidden], .ai-entry[hidden] { display: none; }
 .core-fields, .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.date-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sync-btn { min-height: 26px; padding: 2px 10px; border-radius: var(--radius-pill); font-size: var(--text-xs); color: var(--cosmos-ice); background: rgba(165, 180, 252, 0.12); border-color: rgba(199, 231, 255, 0.25); }
 .more-fields { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
 .more-fields summary { cursor: pointer; min-height: var(--size-touch); display: flex; align-items: center; font-size: var(--text-sm); }
-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); }
-input, select { min-height: var(--size-touch); padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); min-width: 0; background: var(--color-input-bg); color: var(--color-text); }
+label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); min-width: 0; }
+input, select { width: 100%; min-height: var(--size-touch); padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); min-width: 0; background: var(--color-input-bg); color: var(--color-text); }
 .hint { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 button { min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); cursor: pointer; font: inherit; font-size: var(--text-sm); }
 button.primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; }

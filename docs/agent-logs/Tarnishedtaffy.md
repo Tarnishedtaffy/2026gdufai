@@ -446,4 +446,23 @@
 - **人工审核**：待审核
 - **遗留问题**：`mobile /transactions` 在 390px 宽度下星图容器内悬浮星标长文案会在容器右边缘内裁切（无页面溢出）；未执行 `git push` 或提 PR，待确认后推送
 
+### LOG-Tarnishedtaffy-20261204-03
+
+- **时间**：2026-12-04 14:45（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建（本 PR）
+- **任务**：修复账单明细分类多选后进度条比例不变与选中标签缺少高亮，并将记账发生日期默认值与桌面/移动端适配补齐
+- **关键提示词**：「账单明细的分类进度条选中后没变化」「发生日期默认使用主设备日期」「补日志后提交并推送 PR」
+- **代理做了什么**：
+  - 账单进度条：`frontend/src/components/transactions/tx-query-helpers.ts` 新增 `segmentItems` 基准集与 `scopeKey`，分类多选时按「无分类过滤」额外拉取一次基准列表，避免进度条分母随筛选变化；`TransactionsView.vue` 改以 `segmentItems` 构建分类分段，编辑/作废后调用 `fetchList(true, true)` 强制刷新基准集
+  - 分类标签高亮：`TransactionsQueryToolbar.vue` 为每个标签注入 `--seg-color`，选中态改用类别色边框、混色底色与光晕，并补过渡与 767px 以下触控尺寸
+  - 主设备日期：`frontend/src/utils/datetime.ts` 新增 `deviceDateParts`、`deviceDateKey`、`deviceDateTimeLocal`、`deviceNowIso`、`subscribeDeviceDateRefresh`；`parseDateTime` 兼容纯 `YYYY-MM-DD`（按当日 12:00:00 +08:00 处理）；`local-capture-parser.ts`、`tx-query-helpers.ts`、`useAssistantChat.ts`、`BudgetView.vue`、`StatsView.vue`、`ChatInlineDraftCard.vue`、`TransactionEditDialog.vue` 的默认与兜底时间由 UTC `nowIso` 改为主设备本地日期
+  - 记账表单：`CaptureView.vue` 发生日期默认带入主设备当前时间，新增「同步此刻」并在未手动修改时随窗口聚焦/页面可见自动刷新；`capture-form.ts` 新增 `withDefaultDeviceOccurredAt` 与 `createSampleDrafts`；`CaptureDraftCard.vue` 新增「设为此刻」
+  - 桌面/移动端适配：`tokens.css` 为 `date/month/datetime-local` 补 `color-scheme: dark`、原生图标反色及 767px 以下 16px 字号与触控高度；`CaptureView.vue`、`CaptureDraftCard.vue`、`ChatInlineDraftCard.vue`、`TransactionsTimeFilter.vue`、`TransactionEditDialog.vue` 补窄屏单列布局与输入框宽度约束
+  - 测试：`app-redesign-fixes.test.ts` 补进度条分段在分类筛选前后保持不变、标签 `is-active` 高亮、主设备日期默认值 3 组用例；`app-datetime.test.ts` 补纯日期解析与非法日期用例
+- **决策**：分类多选时进度条改用无分类过滤的基准集绘制，保证分母稳定且不改变主列表分页；默认发生时间取主设备本地日期，仅在用户未填写时兜底，不覆盖已解析或已编辑值；纯日期按当日 12:00 处理，延续「未知具体时刻不臆造时间点」的既有口径
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全过（frontend 30 文件 160 项、backend 39 文件 395 项）；`pnpm --filter frontend build` 成功（173 modules，`index.js` 294.54 kB / `index.css` 81.84 kB）
+- **人工审核**：待审核
+- **遗留问题**：`deviceNowIso` 将主设备本地时间直接标注为 `+08:00`，设备切到非东八区时区时需复核；`mobile /transactions` 星图悬浮星标长文案在 390px 仍会在容器右缘内裁切（无页面溢出）
+
 

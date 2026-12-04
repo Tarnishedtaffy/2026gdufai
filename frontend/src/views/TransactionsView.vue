@@ -31,7 +31,7 @@ const openReceipts = reactive(new Set<string>());
 
 const {
   categories, loadCategories, selectedCategoryIds, selectedEntryType, timeFilter,
-  filterOpen, filterSummary, items, hasMore, loading, error, fetchList,
+  filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList,
 } = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
 
 const selectCatModel = computed({
@@ -40,7 +40,7 @@ const selectCatModel = computed({
 });
 const visibleItems = computed(() => filterAndSortTransactions(items.value, searchQuery.value, quickScope.value, sortMode.value, selectedCategoryIds.value));
 const matchedIds = computed(() => (searchQuery.value.trim() || quickScope.value !== 'all' || selectedCategoryIds.value.length > 0) ? visibleItems.value.map(t => t.id) : null);
-const categorySegments = computed(() => buildCategorySegments(categories.value, items.value));
+const categorySegments = computed(() => buildCategorySegments(categories.value, segmentItems.value));
 
 const inspectTxRow = (id: string | null) => { focusedId.value = id; scrollTxCard(id); };
 const stepActive = (delta: -1 | 1) => { focusedId.value = stepTxId(visibleItems.value, focusedId.value, delta); };
@@ -156,7 +156,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
           @select="inspectTxRow" @hover="hoveredId = $event" @toggle-pause="galaxyPaused = !galaxyPaused" @inspect-list="inspectTxRow" />
       </div>
     </div>
-    <TransactionEditDialog :open="editingTx !== null" :transaction="editingTx" :categories="categories" @close="editingTx = null" @saved="fetchList(true)" @voided="fetchList(true)" />
+    <TransactionEditDialog :open="editingTx !== null" :transaction="editingTx" :categories="categories" @close="editingTx = null" @saved="fetchList(true, true)" @voided="fetchList(true, true)" />
   </section>
 </template>
 

@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 import { listTransactions } from '../../api/index';
 import { useCategories } from '../../composables/useCategories';
 import type { CategoryItem, TransactionItem } from '../../types/contract';
-import { nowIso, recent7Keys } from '../../utils/datetime';
+import { deviceDateKey, recent7Keys } from '../../utils/datetime';
 import { formatMerchantDisplay } from '../../utils/merchant';
 import type { CategorySegment, QuickScope } from './TransactionsQueryToolbar.vue';
 
@@ -26,13 +26,13 @@ export const SORT_LABELS: Record<SortMode, string> = {
 const SORT_ORDER: SortMode[] = ['time_desc', 'amount_desc', 'time_asc', 'amount_asc'];
 export const nextSortMode = (cur: SortMode): SortMode => SORT_ORDER[(SORT_ORDER.indexOf(cur) + 1) % SORT_ORDER.length]!;
 
-export function createDefaultTimeFilter(anchor = nowIso().slice(0, 10)): TimeFilterState {
+export function createDefaultTimeFilter(anchor = deviceDateKey()): TimeFilterState {
   return { mode: 'all', date: anchor, month: anchor.slice(0, 7), year: anchor.slice(0, 4), from: anchor, to: anchor };
 }
 
 export function resolveTimeFilterRange(
   state: TimeFilterState,
-  anchor = nowIso().slice(0, 10),
+  anchor = deviceDateKey(),
 ): { from: string | null; to: string | null; label: string; error: string | null } {
   if (state.mode === 'all') return { from: null, to: null, label: '全部时间', error: null };
   if (state.mode === 'recent7') {
@@ -146,20 +146,24 @@ export function useTransactionsList(openAccessPanel: () => void, onResetSelectio
   const timeFilter = ref<TimeFilterState>(createDefaultTimeFilter());
   const filterOpen = ref(false);
   const items = ref<TransactionItem[]>([]);
+  const segmentItems = ref<TransactionItem[]>([]);
   const nextCursor = ref<string | null>(null);
   const hasMore = ref(false);
   const loading = ref(false);
   const error = ref<string | null>(null);
   let latestRequestId = 0;
+  let segmentScopeKey = '';
 
   const timeRange = computed(() => resolveTimeFilterRange(timeFilter.value));
   const filterSummary = computed(() =>
     formatFilterSummary(selectedEntryType.value, selectedCategoryIds.value, categories.value, timeRange.value.label),
   );
+  const scopeKey = () => `${selectedEntryType.value}|${timeRange.value.from ?? ''}|${timeRange.value.to ?? ''}`;
 
-  async function fetchList(reset = true): Promise<void> {
+  async function fetchList(reset = true, refreshSegments = false): Promise<void> {
     if (!reset && (loading.value || !hasMore.value || nextCursor.value === null)) return;
     if (timeRange.value.error) { error.value = timeRange.value.error; return; }
+    if (refreshSegments) segmentScopeKey = '';
     const requestId = ++latestRequestId;
     const cursor = reset ? null : nextCursor.value;
     if (reset) { items.value = []; nextCursor.value = null; hasMore.value = false; onResetSelection(); }
@@ -167,13 +171,19 @@ export function useTransactionsList(openAccessPanel: () => void, onResetSelectio
     try {
       const catId = selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null;
       const limit = selectedCategoryIds.value.length >= 2 ? 50 : 10;
-      const res = await listTransactions({
-        cursor, limit, categoryId: catId, entryType: selectedEntryType.value,
-        from: timeRange.value.from, to: timeRange.value.to,
-      });
+      const res = await listTransactions({ cursor, limit, categoryId: catId, entryType: selectedEntryType.value, from: timeRange.value.from, to: timeRange.value.to });
       if (requestId !== latestRequestId) return;
       items.value = reset ? res.items : [...items.value, ...res.items];
       nextCursor.value = res.page.nextCursor; hasMore.value = res.page.hasMore;
+      const curScope = scopeKey();
+      if (selectedCategoryIds.value.length === 0 || catId === null) {
+        segmentItems.value = items.value; segmentScopeKey = curScope;
+      } else if (segmentScopeKey !== curScope) {
+        try {
+          const baseRes = await listTransactions({ cursor: null, limit: 10, categoryId: null, entryType: selectedEntryType.value, from: timeRange.value.from, to: timeRange.value.to });
+          if (requestId === latestRequestId) { segmentItems.value = baseRes.items; segmentScopeKey = curScope; }
+        } catch { /* keep primary list intact if baseline fails */ }
+      }
     } catch (err: unknown) {
       if (requestId !== latestRequestId) return;
       if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') openAccessPanel();
@@ -181,8 +191,5 @@ export function useTransactionsList(openAccessPanel: () => void, onResetSelectio
     } finally { if (requestId === latestRequestId) loading.value = false; }
   }
 
-  return {
-    categories, loadCategories, selectedCategoryIds, selectedEntryType, timeFilter, timeRange,
-    filterOpen, filterSummary, items, hasMore, loading, error, fetchList,
-  };
+  return { categories, loadCategories, selectedCategoryIds, selectedEntryType, timeFilter, timeRange, filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList };
 }

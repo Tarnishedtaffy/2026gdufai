@@ -38,18 +38,71 @@ export function normalizeIsoOffset(raw: string | null | undefined): string | nul
   return formatUtcMsAsPlus8(parsed);
 }
 
-/** 表单统一校验真实日历日期与时间；空字段保留 null，不推断发生时间。 */
+/** 获取运行期主设备本地日历日期与时间各分量。 */
+export function deviceDateParts(date: Date = new Date()) {
+  return {
+    year: String(date.getFullYear()),
+    month: pad2(date.getMonth() + 1),
+    day: pad2(date.getDate()),
+    hour: pad2(date.getHours()),
+    minute: pad2(date.getMinutes()),
+    second: pad2(date.getSeconds()),
+  };
+}
+
+/** 返回主设备本地日历日期键（YYYY-MM-DD）。 */
+export function deviceDateKey(date: Date = new Date()): string {
+  const p = deviceDateParts(date);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** 返回主设备本地 datetime-local 值（YYYY-MM-DDTHH:mm 或含秒）。 */
+export function deviceDateTimeLocal(date: Date = new Date(), withSeconds = false): string {
+  const p = deviceDateParts(date);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}${withSeconds ? `:${p.second}` : ''}`;
+}
+
+/** 返回主设备当前本地时间（ISO-8601 +08:00），用于默认发生日期与入库兜底。 */
+export function deviceNowIso(date: Date = new Date()): string {
+  return `${deviceDateTimeLocal(date, true)}+08:00`;
+}
+
+/** 订阅窗口激活/页面切回事件以在跨日或唤醒后自动同步主设备日期。 */
+export function subscribeDeviceDateRefresh(onRefresh: () => void): () => void {
+  const onVisible = () => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') onRefresh();
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', onRefresh);
+    window.addEventListener('pageshow', onRefresh);
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisible);
+  }
+  return () => {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('focus', onRefresh);
+      window.removeEventListener('pageshow', onRefresh);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', onVisible);
+    }
+  };
+}
+
+/** 表单统一校验真实日历日期与时间；支持 YYYY-MM-DD（默认 12:00:00）与完整 ISO 时间，空字段保留 null。 */
 export function parseDateTime(input: string | null | undefined): { value: string | null; error: string | null } {
   const raw = input?.trim() ?? '';
   if (!raw) return { value: null, error: null };
   const invalid = { value: null, error: '请核对发生时间，未知时留空。' };
-  const match = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(raw);
+  const normalizedInput = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00` : raw;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(normalizedInput);
   if (!match) return invalid;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   if (month < 1 || month > 12 || day < 1 || day > (days[month - 1] ?? 0)) return invalid;
-  const value = normalizeIsoOffset(raw);
+  const value = normalizeIsoOffset(normalizedInput);
   return value === null || Number.isNaN(Date.parse(value)) ? invalid : { value, error: null };
 }
 

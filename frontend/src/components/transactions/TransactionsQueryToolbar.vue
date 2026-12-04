@@ -85,6 +85,7 @@ defineExpose({ focusInput: () => inputEl.value?.focus() });
         <button
           v-for="seg in segments" :key="seg.id" type="button" class="legend-pill"
           :class="{ 'is-active': selectedCatIds.includes(seg.id) }" :aria-pressed="selectedCatIds.includes(seg.id)"
+          :style="{ '--seg-color': seg.color }"
           @click="emit('toggleCategory', seg.id)"
         >
           <span class="leg-dot" :style="{ background: seg.color }" aria-hidden="true"></span>
@@ -110,7 +111,10 @@ defineExpose({ focusInput: () => inputEl.value?.focus() });
 .corpus-bars { display: flex; height: 6px; border-radius: var(--radius-pill); overflow: hidden; background: rgba(255, 255, 255, 0.04); }
 .corpus-seg { display: block; height: 100%; }
 .corpus-legend { display: flex; flex-wrap: wrap; gap: 6px; }
-.legend-pill, .legend-reset { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: var(--radius-pill); border: var(--border-width) solid var(--cosmos-glass-edge-dim); background: rgba(255, 255, 255, 0.02); color: var(--cosmos-slate); font: inherit; font-size: 11px; cursor: pointer; }
-.legend-pill.is-active, .legend-reset.is-active { border-color: var(--cosmos-ice); background: rgba(199, 231, 255, 0.16); color: var(--cosmos-lunar); font-weight: 600; }
-.leg-dot { width: 6px; height: 6px; border-radius: 50%; }
+.legend-pill, .legend-reset { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: var(--radius-pill); border: var(--border-width) solid var(--cosmos-glass-edge-dim); background: rgba(255, 255, 255, 0.02); color: var(--cosmos-slate); font: inherit; font-size: 11px; cursor: pointer; transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, color var(--motion-fast) ease; }
+.legend-pill.is-active { border-color: var(--seg-color, var(--cosmos-ice)); background: rgba(199, 231, 255, 0.2); background: color-mix(in srgb, var(--seg-color, #c7e7ff) 24%, rgba(16, 13, 34, 0.88)); color: var(--cosmos-lunar); font-weight: 600; box-shadow: 0 0 0 1px color-mix(in srgb, var(--seg-color, #c7e7ff) 48%, transparent), 0 0 12px color-mix(in srgb, var(--seg-color, #c7e7ff) 32%, transparent); }
+.legend-pill.is-active .leg-dot { box-shadow: 0 0 8px var(--seg-color, var(--cosmos-ice)); }
+.legend-reset.is-active { border-color: var(--cosmos-ice); background: rgba(199, 231, 255, 0.22); color: var(--cosmos-lunar); font-weight: 600; box-shadow: 0 0 10px rgba(199, 231, 255, 0.24); }
+.leg-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+@media (max-width: 767px) { .legend-pill, .legend-reset { min-height: 32px; padding: 5px 10px; font-size: var(--text-xs); } }
 </style>

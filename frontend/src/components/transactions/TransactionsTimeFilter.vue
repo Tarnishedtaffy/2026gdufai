@@ -53,5 +53,6 @@ function patch(next: Partial<TimeFilterState>): void {
 .time-pill { min-height: 28px; padding: 3px 9px; border-radius: var(--radius-pill); border: var(--border-width) solid var(--color-border); background: rgba(255, 255, 255, 0.03); color: var(--cosmos-slate); font: inherit; font-size: 11px; cursor: pointer; }
 .time-pill.is-active { border-color: var(--cosmos-periwinkle); background: var(--color-primary-soft); color: var(--cosmos-lunar); font-weight: 600; }
 .time-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--cosmos-slate); }
-.time-field input { min-height: 32px; padding: 4px 8px; border-radius: var(--radius-sm); border: var(--border-width) solid var(--color-border); background: var(--color-input-bg); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); }
+.time-field input { min-height: 32px; padding: 4px 8px; border-radius: var(--radius-sm); border: var(--border-width) solid var(--color-border); background: var(--color-input-bg); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); min-width: 0; }
+@media (max-width: 600px) { .time-inputs { flex-direction: column; align-items: stretch; } .time-field { width: 100%; justify-content: space-between; } .time-field input { flex: 1; min-height: var(--size-touch); font-size: var(--text-base); } }
 </style>

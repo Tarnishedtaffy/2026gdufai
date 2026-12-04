@@ -3,7 +3,7 @@ import { computed, inject, onMounted, ref } from 'vue';
 import { routerKey } from 'vue-router';
 import { getStats } from '../api/index';
 import type { StatsDimension, StatsResponse } from '../types/contract';
-import { nowIso } from '../utils/datetime';
+import { deviceDateKey } from '../utils/datetime';
 import { formatCents } from '../utils/money';
 import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -13,7 +13,7 @@ import StatsCategoryPanel from '../components/StatsCategoryPanel.vue';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const router = inject(routerKey, null);
-const today = nowIso().slice(0, 10);
+const today = deviceDateKey();
 const dimension = ref<StatsDimension>('recent7');
 const selectedDate = ref(today);
 const selectedMonth = ref(today.slice(0, 7));
