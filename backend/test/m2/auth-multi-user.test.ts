@@ -148,6 +148,63 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     expect(closedReg.json()).toMatchObject({ error: { code: 'AUTH_REGISTRATION_DISABLED' } });
   });
 
+  it('注册失败连续 5 次后第 6 次返回 429', async () => {
+    const { app } = setup();
+    for (let i = 0; i < 5; i += 1) {
+      const failed = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'a', password: 'password123' }
+      });
+      expect(failed.statusCode).toBe(422);
+    }
+
+    const limited = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'a', password: 'password123' }
+    });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({
+      error: { code: 'AUTH_RATE_LIMITED', details: { retryAfterSec: expect.any(Number) } }
+    });
+  });
+
+  it('普通用户不能修改全站类别，admin 可以', async () => {
+    const { app } = setup();
+    const alice = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'Alice_Admin', password: 'password123' }
+    });
+    const bob = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'Bob_User', password: 'password456' }
+    });
+    expect(alice.statusCode).toBe(201);
+    expect(bob.statusCode).toBe(201);
+
+    const bobCookie = extractCookie(bob.headers['set-cookie']);
+    const denied = await app.inject({
+      method: 'POST',
+      url: '/api/categories',
+      headers: { cookie: bobCookie },
+      payload: { name: '普通用户类别', kind: 'expense', color: '#0EA5E9' }
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json()).toMatchObject({ error: { code: 'FORBIDDEN' } });
+
+    const aliceCookie = extractCookie(alice.headers['set-cookie']);
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/api/categories',
+      headers: { cookie: aliceCookie },
+      payload: { name: '管理员类别', kind: 'expense', color: '#0EA5E9' }
+    });
+    expect(allowed.statusCode).toBe(201);
+  });
+
   it('多用户账单、幂等键、统计、预算、纠错与 AI 对话工具严格隔离', async () => {
     const capturedMessages: string[] = [];
     const stubAssistant: AssistantResponsesClient = {

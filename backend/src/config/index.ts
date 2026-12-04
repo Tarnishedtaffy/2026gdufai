@@ -76,6 +76,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       : env.AUTH_REQUIRED === 'false'
         ? false
         : nodeEnv !== 'test';
+  const authAllowRegister =
+    env.AUTH_ALLOW_REGISTER === 'true'
+      ? true
+      : env.AUTH_ALLOW_REGISTER === 'false'
+        ? false
+        : nodeEnv !== 'production';
   return {
     port: readPositiveInt(env.PORT, 3000, 'PORT'),
     nodeEnv,
@@ -84,7 +90,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authToken: authToken && authToken !== 'change-me' ? authToken : null,
     demoUserId: demoUserId !== undefined && demoUserId !== '' ? demoUserId : 'u_001',
     authRequired,
-    authAllowRegister: env.AUTH_ALLOW_REGISTER !== 'false',
+    authAllowRegister,
     authSessionTtlSec: readPositiveInt(env.AUTH_SESSION_TTL_SEC, 7 * 24 * 3600, 'AUTH_SESSION_TTL_SEC'),
     authCookieSecure: env.AUTH_COOKIE_SECURE === 'true',
     authAdminUsername: readOptionalTrimmed(env.AUTH_ADMIN_USERNAME),

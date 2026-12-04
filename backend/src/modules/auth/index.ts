@@ -1,4 +1,5 @@
 export { clearSessionCookie, hashPassword, SESSION_COOKIE_NAME } from './crypto.ts';
+export { countAuthAccounts } from './repository.ts';
 export { createAuthRateLimiter, type AuthRateLimiter } from './rate-limit.ts';
 export { registerAuthRoutes, type AuthRoutesOptions } from './routes.ts';
 export {

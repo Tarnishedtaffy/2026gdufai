@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
@@ -25,6 +25,13 @@ import {
 
 function invalid(message: string): never {
   throw new AppError('INVALID_QUERY_PARAM', 422, message);
+}
+
+/** 类别为全站共享资源：无认证的开放模式或 admin 可写，普通注册用户只读。 */
+function requireCategoryAdmin(request: FastifyRequest): void {
+  if (request.authUser !== null && request.authUser.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 403, '仅管理员可修改类别');
+  }
 }
 
 function firstValue(value: unknown): string | undefined {
@@ -97,17 +104,14 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
         `records[${mismatchIndex}].userId`
       );
     }
-    // 多用户 Cookie 会话为幂等键加 userId 前缀隔离，避免跨用户撞唯一索引。
-    const batchForUser =
-      request.authMethod === 'cookie'
-        ? {
-            ...parsed.batch,
-            records: parsed.batch.records.map((item) => ({
-              ...item,
-              idempotencyKey: `${request.authUserId}::${item.idempotencyKey}`
-            }))
-          }
-        : parsed.batch;
+    // 所有认证方式统一为幂等键加 userId 前缀，避免 Cookie / Bearer 切换时重复入库。
+    const batchForUser = {
+      ...parsed.batch,
+      records: parsed.batch.records.map((item) => ({
+        ...item,
+        idempotencyKey: `${request.authUserId}::${item.idempotencyKey}`
+      }))
+    };
     const result = app.db.transaction(() => {
       const imported = processBatch(app.db, batchForUser);
       // 一条批次可能同时产生普通账单、退款/还款和利息记录；按整月重算全部预算，
@@ -222,17 +226,20 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
   });
 
   app.post('/api/categories', async (request, reply) => {
+    requireCategoryAdmin(request);
     const item = createCategory(app.db, (request.body ?? {}) as CreateCategoryInput);
     return reply.status(201).send(item);
   });
 
   app.patch('/api/categories/:id', async (request, reply) => {
+    requireCategoryAdmin(request);
     const id = parseId((request.params as { id?: string }).id);
     const item = updateCategory(app.db, id, (request.body ?? {}) as UpdateCategoryInput);
     return reply.send(item);
   });
 
   app.delete('/api/categories/:id', async (request, reply) => {
+    requireCategoryAdmin(request);
     const id = parseId((request.params as { id?: string }).id);
     deleteCategory(app.db, id);
     return reply.status(204).send();

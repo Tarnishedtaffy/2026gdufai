@@ -70,29 +70,50 @@ export async function registerAuthRoutes(
   });
 
   app.post('/api/auth/register', async (request, reply) => {
-    if (!isPlainObject(request.body)) {
-      throw new AppError('INVALID_AUTH_INPUT', 422, '请求体必须是 JSON 对象', { field: 'body' });
+    // 注册关闭时不参与限流，保留原来的 403 语义。
+    const limiter = app.config.authAllowRegister === false ? null : options.rateLimiter;
+    // 与登录失败限流分桶，避免注册失败把同 IP 的正常登录一起锁住。
+    const limiterKey = `register:${request.ip || 'unknown'}`;
+    if (limiter) {
+      const limit = limiter.check(limiterKey);
+      if (!limit.allowed) {
+        throw new AppError(
+          'AUTH_RATE_LIMITED',
+          429,
+          `尝试过于频繁，请在 ${limit.retryAfterSec} 秒后重试`,
+          { details: { retryAfterSec: limit.retryAfterSec } }
+        );
+      }
     }
-    const issued = registerAccount(
-      app.db,
-      app.config,
-      {
-        username: request.body.username,
-        password: request.body.password,
-        nickname: request.body.nickname
-      },
-      clientMeta(request)
-    );
-    const maxAgeSec = app.config.authSessionTtlSec ?? 7 * 24 * 3600;
-    reply.header(
-      'Set-Cookie',
-      serializeSessionCookie(issued.token, { maxAgeSec, secure: isSecureCookie(request) })
-    );
-    return reply.status(201).send({
-      user: issued.user,
-      sessionId: issued.sessionId,
-      method: 'cookie' as const
-    });
+    try {
+      if (!isPlainObject(request.body)) {
+        throw new AppError('INVALID_AUTH_INPUT', 422, '请求体必须是 JSON 对象', { field: 'body' });
+      }
+      const issued = registerAccount(
+        app.db,
+        app.config,
+        {
+          username: request.body.username,
+          password: request.body.password,
+          nickname: request.body.nickname
+        },
+        clientMeta(request)
+      );
+      limiter?.reset(limiterKey);
+      const maxAgeSec = app.config.authSessionTtlSec ?? 7 * 24 * 3600;
+      reply.header(
+        'Set-Cookie',
+        serializeSessionCookie(issued.token, { maxAgeSec, secure: isSecureCookie(request) })
+      );
+      return reply.status(201).send({
+        user: issued.user,
+        sessionId: issued.sessionId,
+        method: 'cookie' as const
+      });
+    } catch (error) {
+      limiter?.recordFailure(limiterKey);
+      throw error;
+    }
   });
 
   app.post('/api/auth/login', async (request, reply) => {
