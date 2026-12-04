@@ -550,6 +550,23 @@
 - **人工审核**：待审核
 - **遗留问题**：待由 PR 代理统一自检后提交并推送至 `Tarnishedtaffy/2026gdufai`
 
+### LOG-Tarnishedtaffy-20261204-09
+
+- **时间**：2026-12-04 22:04（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：模块 2 鉴权契约与迁移 / `feat/fe-chatgpt-home-auth-bugfix` / #107
+- **任务**：按 ONFAIL 对 ca9fc67 的 CHANGES_REQUESTED，处理 P1 契约补全与 P2 口径/代码修正后重新请求重审
+- **关键提示词**：「若 review 要求修改：按意见补代码、跑全量、push、重新请求重审」
+- **代理做了什么**：
+  - `docs/contracts/module2-interface-v1.md`：版本与 §5 改为「v1.12 草案，随 #107 补记，待 #110 确认后冻结」；§2.14 按 §2.13 详细度补齐 status/register/login/logout/sessions/revoke-others 的请求响应示例、Cookie 属性、环境变量默认值、限流口径、401/403 语义、账号密码规则与 v1.12 幂等键升级口径
+  - `backend/src/db/migrations/004_multi_user_auth.sql`：新增旧幂等键回填（transactions 与可关联的 intake_log 统一为 `${userId}::` 前缀，使用 `UPDATE OR IGNORE`）
+  - `backend/src/modules/auth/service.ts` 与 `frontend/src/components/auth/AuthAccountForm.vue`：前后端统一密码规则为 8–128 位、含字母和数字、不含空白字符
+  - `backend/test/m2/auth-multi-user.test.ts`：新增弱密码/空白字符 422 断言与迁移 004 回填测试；`README.md`：明确 docker compose 演示容器的注册默认值例外
+- **决策**：接受 ONFAIL P2 的「契约写明前提」路径，scrypt 同步计算与进程内限流保留现状并写入单实例低并发前提；不新增迁移文件，回填并入本次新增的 004，避免与 #109 的 005 编号冲突
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 40 文件 403 项、frontend 31 文件 169 项）；`VITE_USE_MOCK=false pnpm --filter frontend build` 成功（183 modules）
+- **人工审核**：待审核
+- **遗留问题**：待 push 后在 #107 回复 ONFAIL 请求按新 head 重审；#110 契约冻结与 #109 rebase 待后续
+
 
 
 

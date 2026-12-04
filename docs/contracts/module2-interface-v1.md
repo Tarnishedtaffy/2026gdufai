@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.12（DSH 风格多用户 Cookie 会话与设备管理，兼容 v1.11）
-> 变更依据：v1.12 鉴权扩展（reviewer 代行确认）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.12（草案，DSH 风格多用户 Cookie 会话与设备管理，兼容 v1.11）
+> 变更依据：v1.12 鉴权扩展草案随 PR #107 补记，待 contract-change issue #110 确认后冻结；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.11 已按 #104 确认并随 PR #103 合并；v1.12 鉴权扩展只增不删，兼容全部既有 Bearer / `DEMO_USER_ID` 契约
+> 状态：v1.11 已按 #104 确认并随 PR #103 合并；v1.12 鉴权扩展为草案，随 PR #107 补记，待 #110 确认后冻结；只增不删，兼容全部既有 Bearer / `DEMO_USER_ID` 契约
 
 ---
 
@@ -381,12 +381,12 @@
 | `CAPTURE_EMPTY_RECOGNITION` | 422 | 语音转写为空或小票模糊，未识别出任何记账信息 |
 | `AI_UPSTREAM_ERROR` | 502 / 503 | AI 服务未配置（503）、上游超时/HTTP 错误或模型输出多次校验失败（502） |
 | `UNAUTHORIZED` | 401 | 缺少/错误的鉴权头或会话失效 / 账号密码错误 |
-| `INVALID_AUTH_INPUT` | 422 | 认证入参非法（用户名格式、密码长度或请求体格式不符合要求） |
+| `INVALID_AUTH_INPUT` | 422 | 认证入参非法（用户名格式、密码规则、昵称长度或请求体格式不符合 §2.14.13） |
 | `AUTH_USERNAME_TAKEN` | 409 | 用户名已被占用（大小写不敏感） |
 | `AUTH_RATE_LIMITED` | 429 | 登录/注册连续失败触发限流（`details.retryAfterSec` 返回冷却秒数） |
 | `AUTH_REGISTRATION_DISABLED` | 403 | 管理员关闭了自助注册（`AUTH_ALLOW_REGISTER=false`） |
 | `AUTH_SESSION_NOT_FOUND` | 404 | 目标设备会话不存在或不属于当前用户 |
-| `FORBIDDEN` | 403 | Cookie 会话跨站写请求（`Origin` 校验未通过） |
+| `FORBIDDEN` | 403 | Cookie 会话跨站写请求（`Origin` 校验未通过），或普通注册用户尝试修改全站类别（§2.14.12） |
 | `INTERNAL_ERROR` | 500 | 未捕获异常，返回通用错误信息 |
 
 > 错误响应可选携带 `details` 字段承载结构化附加信息，例如 `CATEGORY_IN_USE` 的 `counts`：
@@ -726,17 +726,198 @@ POST /api/transactions/tx_xxx/void
 - 上游错误映射：未配置 LLM 密钥返回 `503 AI_UPSTREAM_ERROR`；上游非 2xx、超时、非合法 JSON 或空回复返回 `502 AI_UPSTREAM_ERROR`（客户端只返回脱敏后的通用提示，上游响应片段仅记入服务端 warn 日志）。
 - 离线演示模式（`VITE_USE_MOCK !== 'false'`）不请求本接口，保留前端 `query.ts` 本地规则查账兜底。
 
-## 2.14 认证与设备会话管理（v1.12 新增）
+## 2.14 认证与设备会话管理（v1.12 新增，草案）
+
+所有 `/api/auth/*` 端点沿用 §2.6 的统一错误结构。`status` / `register` / `login` / `logout` 公开；其余端点要求有效 Cookie 会话或 Bearer Token，未认证返回 `401 UNAUTHORIZED`。
+
+### 2.14.1 端点总览
 
 | 方法 | 路径 | 权限 | 成功码 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/auth/status` | 公开 | 200 | 查询是否开启门禁、是否允许注册、当前登录方式与用户信息 |
+| GET | `/api/auth/status` | 公开 | 200 | 查询门禁/注册开关、当前登录方式与用户信息 |
 | POST | `/api/auth/register` | 公开 | 201 | 注册新用户（未预置管理员且开放注册时，首个账号自动为 `admin`，其余为 `user`）并写入 `qimiao_session` Cookie |
 | POST | `/api/auth/login` | 公开 | 200 | 校验用户名/密码（含失败滑窗限流）并写入持久化会话 Cookie |
 | POST | `/api/auth/logout` | 公开 | 200 | 吊销当前 Cookie 对应服务端会话并清除浏览器 Cookie |
 | GET | `/api/auth/sessions` | 需鉴权 | 200 | 列出当前账号全部活跃设备会话（含 `isCurrent` 标识） |
 | DELETE | `/api/auth/sessions/:id` | 需鉴权 | 204 | 吊销本人名下指定设备会话（非本人或不存在返回 `404 AUTH_SESSION_NOT_FOUND`） |
 | POST | `/api/auth/sessions/revoke-others` | 需鉴权 | 200 | 踢出除当前设备外的所有其他活跃会话，返回 `{ revoked }` |
+
+### 2.14.2 `GET /api/auth/status`
+
+```jsonc
+// 200
+{
+  "authRequired": true,
+  "allowRegister": true,
+  "hasAccounts": true,
+  "bearerEnabled": false,
+  "authenticated": true,
+  "method": "cookie",        // "cookie" | "bearer" | "open" | null
+  "user": {
+    "id": "u_9f1c2a7b3d4e5f60",
+    "username": "alice",
+    "nickname": "Alice",
+    "role": "admin"          // "admin" | "user"
+  },
+  "sessionId": "sess_9a8b7c6d5e4f3a2b"
+}
+```
+
+- `authRequired`：`AUTH_REQUIRED=true` 或 `APP_AUTH_TOKEN` 非占位值时均为 `true`。
+- `allowRegister`：与 `AUTH_ALLOW_REGISTER` 的有效值一致（生产默认 `false`，非生产默认 `true`，docker compose 演示容器显式默认 `true`）。
+- `hasAccounts`：`auth_accounts` 是否已有账号；为 `false` 且开放注册时，首个注册账号自动成为 `admin`。
+- `authenticated`：已通过 Cookie/Bearer 鉴权，或当前为开发免密开放模式。
+- 开放模式（`AUTH_REQUIRED=false` 且 `APP_AUTH_TOKEN` 为空/`change-me`）下，`method="open"`、`sessionId=null`，`user` 返回 `DEMO_USER_ID` 的虚拟账号且 `role="admin"`。
+- 未登录且门禁开启时，`authenticated=false`、`method=null`、`user=null`、`sessionId=null`。
+
+### 2.14.3 `POST /api/auth/register`
+
+```jsonc
+// 请求
+{ "username": "alice", "password": "qimiao2026", "nickname": "Alice" } // nickname 可选
+```
+
+```jsonc
+// 201，并返回 Set-Cookie: qimiao_session=...
+{
+  "user": { "id": "u_9f1c2a7b3d4e5f60", "username": "alice", "nickname": "Alice", "role": "admin" },
+  "sessionId": "sess_9a8b7c6d5e4f3a2b",
+  "method": "cookie"
+}
+```
+
+- 账号/密码规则见 §2.14.13；不满足返回 `422 INVALID_AUTH_INPUT` 并带 `field`。
+- 用户名大小写不敏感唯一；重复返回 `409 AUTH_USERNAME_TAKEN`（`field: "username"`）。
+- `AUTH_ALLOW_REGISTER=false` 时不参与限流，直接返回 `403 AUTH_REGISTRATION_DISABLED`。
+- 注册失败按 §2.14.11 的独立桶限流，超限返回 `429 AUTH_RATE_LIMITED`（`details.retryAfterSec`）。
+- 成功后在同一事务内创建 `users` 行、`auth_accounts` 行与首个 `auth_sessions` 行；只有 `auth_accounts` 为空时新账号为 `admin`。
+
+### 2.14.4 `POST /api/auth/login`
+
+```jsonc
+// 请求
+{ "username": "alice", "password": "qimiao2026" }
+```
+
+```jsonc
+// 200，并返回 Set-Cookie: qimiao_session=...
+{
+  "user": { "id": "u_9f1c2a7b3d4e5f60", "username": "alice", "nickname": "Alice", "role": "admin" },
+  "sessionId": "sess_9a8b7c6d5e4f3a2b",
+  "method": "cookie"
+}
+```
+
+- 用户名或密码错误、账号被禁用统一返回 `401 UNAUTHORIZED`，不区分具体原因。
+- 失败按 §2.14.11 限流；成功登录会重置该 IP 与 IP+用户名桶，并顺带清理已过期会话行。
+- 登录不校验密码复杂度，只校验非空；复杂度仅在注册与预置管理员时强制。
+
+### 2.14.5 `POST /api/auth/logout`
+
+```jsonc
+// 200
+{ "ok": true }
+```
+
+- 无论 Cookie 是否存在或有效，均返回 200，并通过 `Max-Age=0` 清除 `qimiao_session`。
+- 有效会话会被写入 `auth_sessions.revoked_at`，立即失效。
+
+### 2.14.6 `GET /api/auth/sessions`
+
+```jsonc
+// 200（按 lastSeenAt 倒序，只含未吊销且未过期会话）
+[
+  {
+    "id": "sess_9a8b7c6d5e4f3a2b",
+    "userAgent": "Mozilla/5.0 ...",
+    "ipAddress": "127.0.0.1",
+    "createdAt": "2026-12-04T13:00:00+08:00",
+    "lastSeenAt": "2026-12-04T13:40:00+08:00",
+    "expiresAt": "2026-12-11T13:00:00+08:00",
+    "isCurrent": true
+  }
+]
+```
+
+- `isCurrent` 仅当请求携带的 Cookie 会话 id 等于该行 id 时为 `true`；Bearer/开放模式下全部为 `false`。
+- `lastSeenAt` 最多每 60 秒更新一次，避免每次请求都写库。
+- `userAgent` 截断到 240 字符，`ipAddress` 截断到 64 字符。
+
+### 2.14.7 `DELETE /api/auth/sessions/:id`
+
+- 成功返回 `204` 无响应体。
+- 目标会话不存在、已吊销或不属于当前用户，统一返回 `404 AUTH_SESSION_NOT_FOUND`（`field: "id"`）。
+- 删除的是当前请求自身会话时，同时返回清除 Cookie 的 `Set-Cookie`。
+
+### 2.14.8 `POST /api/auth/sessions/revoke-others`
+
+```jsonc
+// 200
+{ "revoked": 2 }
+```
+
+- 只吊销当前用户除自身会话外的全部活跃会话；Bearer/开放模式无 Cookie 会话时返回 `{ "revoked": 0 }`。
+
+### 2.14.9 Cookie 属性
+
+| 属性 | 值 |
+|---|---|
+| 名称 | `qimiao_session` |
+| `Path` | `/` |
+| `HttpOnly` | 始终设置 |
+| `SameSite` | `Lax` |
+| `Max-Age` | `AUTH_SESSION_TTL_SEC`（默认 604800 秒） |
+| `Secure` | `AUTH_COOKIE_SECURE=true` 或 `X-Forwarded-Proto: https` 时附加 |
+| 清除 | `Max-Age=0`，其余属性保持一致 |
+
+- Cookie 会话的写请求（非 GET/HEAD/OPTIONS）要求 `Origin` 的 host 与 `X-Forwarded-Host`（优先）或 `Host` 一致，否则返回 `403 FORBIDDEN`。缺失 `Origin` 的脚本请求放行。
+- 该 `Origin` 校验依赖反代正确设置 `X-Forwarded-Host`；与 `TRUST_PROXY` 策略需保持一致。
+
+### 2.14.10 环境变量与默认值
+
+| 变量 | 默认值 | 语义 |
+|---|---|---|
+| `AUTH_REQUIRED` | 非 `test` 环境 `true` | `true` 时开启全站门禁；`false` 且无 Bearer 时进入开发免密开放模式 |
+| `AUTH_ALLOW_REGISTER` | 生产 `false` / 非生产 `true` | 是否开放自助注册；docker compose 演示容器显式默认 `true` |
+| `AUTH_SESSION_TTL_SEC` | `604800` | 会话与 Cookie 有效期（秒），须为正整数 |
+| `AUTH_COOKIE_SECURE` | `false` | 强制 Cookie 追加 `Secure` |
+| `AUTH_ADMIN_USERNAME` | 空 | 启动期预置管理员用户名（绑定 `DEMO_USER_ID`） |
+| `AUTH_ADMIN_PASSWORD` | 空 | 预置管理员明文密码；未配置 hash 时使用，受 §2.14.13 密码规则约束 |
+| `AUTH_ADMIN_PASSWORD_HASH` | 空 | 预置管理员 `scrypt$N$r$p$salt$hash` 哈希，优先于明文密码 |
+| `APP_AUTH_TOKEN` | `change-me`（视为未配置） | 非占位值时启用 Bearer 兼容鉴权，作用域固定为 `DEMO_USER_ID` 且 `role=admin` |
+| `DEMO_USER_ID` | `u_001` | Bearer/开放模式的唯一用户，也是预置管理员的绑定用户 |
+
+- 启动自检：`AUTH_REQUIRED=true` 且 `auth_accounts` 为空时，若 `AUTH_ALLOW_REGISTER=false` 则拒绝启动并提示预置管理员；若开放注册则记录 warning，提示首个注册账号将成为 admin。
+- 预置管理员已存在（按 `DEMO_USER_ID` 或用户名）时不覆盖，保持幂等。
+
+### 2.14.11 限流口径
+
+- 登录：按 IP 与 IP+用户名双维度计数；同一维度 15 分钟窗口内失败 5 次后锁定 15 分钟，返回 `429 AUTH_RATE_LIMITED`，`details.retryAfterSec` 为剩余秒数（至少 1）。成功登录清空两个桶。
+- 注册：与登录分桶，键为 `register:<ip>`；同样 5 次 / 15 分钟 / 锁 15 分钟。注册关闭时不限流。
+- 限流器为进程内 `Map`，不跨进程共享。**当前仅保证单实例部署**；多实例需在网关层统一限流或迁移共享存储（后续版本跟进）。
+- 密码哈希使用 Node 原生 `scrypt`（N=16384、r=8、p=1、64 字节），登录/注册在主线程同步计算。**当前按单实例低并发假设**；高并发或多实例部署需改为异步/worker 计算（后续版本跟进）。
+
+### 2.14.12 401 / 403 与权限
+
+- `401 UNAUTHORIZED`：缺少或无效的 Cookie/Bearer；账号密码错误；会话过期/被吊销；账号被禁用。
+- `403 FORBIDDEN`：Cookie 会话跨站写请求未通过 `Origin` 校验；或普通注册用户尝试新增/修改/删除/迁移全站类别（`request.authUser.role !== 'admin'`）。
+- 类别为全站共享资源：`admin` 与开放模式可写，普通注册用户只读（`GET /api/categories` 不受限）。
+- `403 AUTH_REGISTRATION_DISABLED`：`AUTH_ALLOW_REGISTER=false` 时的注册请求。
+- 开放模式（`AUTH_REQUIRED=false` 且无 Bearer）下所有请求按 `DEMO_USER_ID` + `admin` 处理，不返回 401。
+
+### 2.14.13 账号、密码与昵称规则
+
+- 用户名：`^[a-zA-Z0-9_-]{3,32}$`，前后空白先 `trim`，大小写不敏感唯一。
+- 密码：长度 8–128，必须同时包含至少一个英文字母和一个数字，不得包含任何空白字符；注册与 `AUTH_ADMIN_PASSWORD` 预置均执行同一规则，登录不校验复杂度。
+- 昵称：可选，`trim` 后最多 24 个 code point；为空或缺省时回退为用户名。
+- 规则由服务端强制，前端注册表单展示同一套提示；API 直连不能绕过。
+
+### 2.14.14 v1.12 升级与幂等键
+
+- 迁移 `004_multi_user_auth.sql` 会把升级前 `transactions` 与可关联到账单的 `intake_log` 旧幂等键回填为 `${userId}::${原键}`，使 v1.11 及更早数据与 v1.12 的命名空间一致。
+- 无法关联到账单的孤立 `intake_log` 行（例如升级前未完成的追问）保持原键、不做回填；如需重放这些批次，请使用新批次或新幂等键。
+- 回填使用 `UPDATE OR IGNORE`：若目标命名空间已存在同键行，保留已存在行，避免升级中断后重复执行失败。
+- v1.12 起新写入的幂等键始终带 `${userId}::` 前缀；`#excess` / `#interest` 等派生键同样落在该命名空间内。
 
 ## 3. 数据字典（预设分类，ID 固定）
 
@@ -815,7 +996,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.12**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.12 草案**，随 PR #107 补记，待 contract-change issue #110 确认后冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
