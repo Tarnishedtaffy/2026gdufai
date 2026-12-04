@@ -722,3 +722,22 @@ ejected；
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r test` backend 34 文件 **353 例**、frontend 14 文件 **78 例**全通过；`pnpm -r lint` 通过；`git diff --check` 无输出
 - **人工审核**：待 Tarnishedtaffy 复审
 - **遗留问题**：PR #54 合并后 #38 自动关闭
+
+### LOG-Z_Wen-20261204-01
+
+- **时间**：2026-12-04 23:20（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（月度收支异常审计）/ `feat/m2-audit-monthly` / 待开（Closes #108，契约 v1.13 §2.15）
+- **任务**：按 issue #108 与 mianyoubiaoqing 确认的规则，实现类别级月度收支异常审计后端接口与统计页卡片
+- **关键提示词**：用户发 #108 链接；#108 待确认三项（newIncomeCategories、阈值默认、路径）由 reviewer 与异常规则负责人确认后进入实现
+- **代理做了什么**：
+  - 新增 `backend/src/config/audit.ts`（7 个 `AUDIT_*` 环境变量、范围校验、默认值、`loadAuditConfig`）并接入 `config/index.ts` 与 `app.ts`
+  - 新增 `backend/src/modules/audit/{types,repository,service,routes,index}.ts`：`GET /api/audit/monthly?month=YYYY-MM`；基线取审计月前最近 N 个有账目的完整自然月；类别 × 方向比较中位数，支出看突增、收入看缺口，新增类别单独标记；非 ok 状态不返回中位数/差额/百分比
+  - 新增 `backend/test/m2/audit-monthly.test.ts` 11 例：正常月份（11 条断言）、insufficient_history、empty_month、非法/未来月份 422、默认上个月、阈值覆盖回显、401、用户隔离、偶数月中位数四舍五入
+  - 契约升 v1.13：新增 §2.15.1–2.15.8（端点、请求、响应示例、字段语义、计算口径、环境变量、错误、兼容性），§5 记录 v1.13；`.env.example` 与 README 同步 7 个 `AUDIT_*` 变量；GLOSSARY 新增「9. 异常审计」术语
+  - 前端新增 `api/audit.ts`、`mock/audit.ts`（与后端同口径的 mock 计算）、`mock/history.ts`（2026-08/09/10 基线历史，仅审计内部合并，不污染共享 store）、`components/StatsAuditCard.vue`（月份切换、insufficient_history/empty_month 空态、支出两列与新增收入、401 唤起登录），`StatsView.vue` 接入；`test-support/app-renderer.ts` 补 mock 分支
+  - 新增 `frontend/app-audit.test.ts` 3 例（mock 计算、边界状态、卡片渲染与切月重取）
+- **决策**：审计月必须是已结束的完整自然月；基线月只取「有有效账目」的月份；中位数缺月按 0；百分比 = 差额 / 中位数（保留 1 位小数，新类别返回 null）；阈值全部走环境变量并在响应 `thresholds` 回显；本功能只读聚合，不写 `transactions.anomaly_flag`（单笔异常另起变更）
+- **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **414 例**、frontend 32 文件 **172 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（189 modules，js 307.48 kB / css 93.13 kB）；`git diff --check` 无输出
+- **人工审核**：待 Tarnishedtaffy 复审（PR 待开）
+- **遗留问题**：单笔异常与 `anomaly_flag` 写入不在本 PR；M3 对话工具接入待后续；真实 QQ/微信群通知不涉及
