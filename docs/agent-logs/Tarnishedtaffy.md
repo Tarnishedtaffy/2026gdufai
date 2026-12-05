@@ -1126,3 +1126,17 @@
 - **验证**：`pnpm --filter frontend exec vitest run app-audit-r3-fixes.test.ts`：1 文件 / 8 用例通过
 - **人工审核**：已请求 PR #150 作者 `mianyoubiaoqing` 复核并合并；reviewer 不自行合并
 - **遗留问题**：无
+
+### LOG-Tarnishedtaffy-20261206-01
+
+- **时间**：2026-12-06 01:04（+08:00）
+- **工具/模型**：TraeCode / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 鉴权 / `fix/auth-rate-limit-pending-release` / PR [#156](https://github.com/Tarnishedtaffy/2026gdufai/pull/156)
+- **任务**：修复 #149 合并后 review 发现的登录异常受限流预占泄漏
+- **代理做了什么**：
+  - `service.ts`：`loginWithPassword` 在 `beginAttempt` 后用 `reservationSettled` 标记正常失败/成功落账；非预期异常路径调用 `cancelAttempt`，避免 pending 保留到窗口过期
+  - 新增 `auth-rate-limit-pending.test.ts`：mock `verifyPassword` 抛异常，断言异常后仍可连续预占 5 次、第 6 次被拒绝
+- **决策**：独立修复 PR，不并入纯文档 #152；#149 已合并，按合并后跟进处理
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint`、`pnpm -r test`（backend 461 项、frontend 207 项）通过
+- **人工审核**：待 PR #156 CI 与另一位协作者复核；作者不自行 approve / merge
+- **遗留问题**：无
