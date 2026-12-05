@@ -567,6 +567,25 @@
 - **人工审核**：待审核
 - **遗留问题**：待 push 后在 #107 回复 ONFAIL 请求按新 head 重审；#110 契约冻结与 #109 rebase 待后续
 
+### LOG-Tarnishedtaffy-20261205-03
+
+- **时间**：2026-12-05 13:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + 前端 / `feat/transactions-server-filters` / 待建
+- **任务**：把账单关键词检索与多选类别筛选改为服务端，并让助手只使用停用类别之外的有效类别
+- **关键提示词**：「继续推进 看看能做什么 先别提交」「继续补齐剩余代码」
+- **代理做了什么**：
+  - `docs/contracts/module2-interface-v1.md`：v1.14 为 `GET /api/transactions` 新增可选 `categoryIds` 与响应 `filter.categoryIds`，补 §2.3 口径与 §5 变更记录（contract-change issue #117）
+  - `backend/src/modules/ledger/routes.ts`、`transactions.ts`：解析并校验 `categoryIds`（去重、与 `categoryId` 互斥、非法项 422），SQL 用 `IN (...)` 过滤，`summary` / `isEmpty` / 游标沿用筛选集
+  - `frontend/src/components/transactions/tx-query-helpers.ts`：关键词改为 250ms 防抖后请求服务端；多选类别透传 `categoryIds`；类别语料条改用独立基线数据，避免筛选后被裁成只剩选中类别
+  - `frontend/src/views/TransactionsView.vue`：搜索改由服务端结果驱动；关键词无结果时展示「当前检索条件下没有匹配账单」而不是全局空态
+  - `backend/src/modules/assistant/{service,tools}.ts`：类别上下文与 `get_categories` 只返回 `isActive=true` 的类别
+  - 测试：后端新增 categoryIds 过滤/互斥/非法项用例；前端新增多选+关键词透传用例，并更新受服务端筛选影响的星图、分页与契约字段断言
+- **决策**：采用只增不删的契约增量，不删除 `categoryId`；保留快捷作用域（全部/支出/收入/退款·还款）为本地过滤，其余筛选交给服务端；历史账单与类别字典仍返回停用类别，只有助手自动分类上下文排除停用项
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 41 文件 419 项、frontend 32 文件 174 项）；`VITE_USE_MOCK=false` 构建通过（307.78 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：真实 AI Key 端到端验收、M4 通知投递未包含在本 PR
+
 
 
 
