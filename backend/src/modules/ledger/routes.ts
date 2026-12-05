@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { DEFAULT_AUDIT_CONFIG } from '../../config/audit.ts';
 import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
+import { refreshTransactionAnomaly } from '../audit/index.ts';
 import { recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/service.ts';
 import type { ReadCaptureUploadOutcome } from '../capture/index.ts';
 import { processBatch } from './intake.ts';
@@ -124,6 +126,19 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       for (const month of months) {
         recalcBudgetsForMonthAll(app.db, request.authUserId, month);
       }
+      const anomalyConfig = app.config.audit ?? DEFAULT_AUDIT_CONFIG;
+      const transactionIds = new Set<string>();
+      for (const item of imported.results) {
+        if (item.transactionId !== null) {
+          transactionIds.add(item.transactionId);
+        }
+        if (item.interestTransactionId !== null) {
+          transactionIds.add(item.interestTransactionId);
+        }
+      }
+      for (const transactionId of transactionIds) {
+        refreshTransactionAnomaly(app.db, request.authUserId, transactionId, anomalyConfig);
+      }
       return imported;
     })();
     return reply.status(201).send(result);
@@ -217,12 +232,15 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       request.authUserId,
       (request.body ?? {}) as PatchTransactionInput
     );
+    refreshTransactionAnomaly(app.db, request.authUserId, id, app.config.audit ?? DEFAULT_AUDIT_CONFIG);
     return reply.send(result);
   });
 
   app.post('/api/transactions/:id/void', async (request, reply) => {
     const id = (request.params as { id: string }).id;
-    return reply.send(voidTransactionById(app.db, id, request.authUserId));
+    const result = voidTransactionById(app.db, id, request.authUserId);
+    refreshTransactionAnomaly(app.db, request.authUserId, id, app.config.audit ?? DEFAULT_AUDIT_CONFIG);
+    return reply.send(result);
   });
 
   app.post('/api/categories', async (request, reply) => {
