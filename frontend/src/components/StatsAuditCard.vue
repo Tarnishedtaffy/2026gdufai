@@ -61,6 +61,11 @@ function signedPercent(percent: number | null): string {
   return `${percent > 0 ? '+' : ''}${percent.toFixed(1)}%`;
 }
 
+/** 汇总行没有可比较的中位数时显示破折号，避免把「基线为 0」误读成新增类别。 */
+function summaryPercent(percent: number | null): string {
+  return percent === null ? '—' : signedPercent(percent);
+}
+
 onMounted(() => { void load(); });
 </script>
 
@@ -68,7 +73,7 @@ onMounted(() => { void load(); });
   <section class="card audit-card" aria-labelledby="audit-title">
     <header class="audit-head">
       <div>
-        <h2 id="audit-title" class="audit-title">上月收支异常</h2>
+        <h2 id="audit-title" class="audit-title">月度收支异常</h2>
         <p class="audit-hint">{{ baselineHint }}</p>
       </div>
       <label class="month-filter">
@@ -94,14 +99,14 @@ onMounted(() => { void load(); });
           支出 {{ formatCents(audit.summary.expense.observedCents) }}
           <small>中位数 {{ formatCents(audit.summary.expense.medianCents) }}</small>
           <em :class="audit.summary.expense.deltaCents && audit.summary.expense.deltaCents > 0 ? 'is-up' : ''">
-            {{ signedCents(audit.summary.expense.deltaCents) }}（{{ signedPercent(audit.summary.expense.deltaPercent) }}）
+            {{ signedCents(audit.summary.expense.deltaCents) }}（{{ summaryPercent(audit.summary.expense.deltaPercent) }}）
           </em>
         </span>
         <span class="sum-item">
           收入 {{ formatCents(audit.summary.income.observedCents) }}
           <small>中位数 {{ formatCents(audit.summary.income.medianCents) }}</small>
           <em :class="audit.summary.income.deltaCents && audit.summary.income.deltaCents < 0 ? 'is-down' : ''">
-            {{ signedCents(audit.summary.income.deltaCents) }}（{{ signedPercent(audit.summary.income.deltaPercent) }}）
+            {{ signedCents(audit.summary.income.deltaCents) }}（{{ summaryPercent(audit.summary.income.deltaPercent) }}）
           </em>
         </span>
       </div>

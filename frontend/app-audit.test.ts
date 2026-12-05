@@ -60,7 +60,7 @@ it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审�
     await nextTick();
     expect(getMonthlyAudit).toHaveBeenCalledTimes(1);
     const text = visibleText(mounted.root);
-    expect(text).toContain('上月收支异常');
+    expect(text).toContain('月度收支异常');
     expect(text).toContain('支出高于中位数');
     expect(text).toContain('收入低于中位数');
     expect(text).toContain('餐饮');
@@ -75,6 +75,22 @@ it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审�
     vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-10'));
     await dispatch(findNode(mounted.root, 'audit-month-input'), 'change', '2026-10');
     expect(getMonthlyAudit).toHaveBeenLastCalledWith('2026-10');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('汇总行基线为 0 时显示“—”而不是“新增类别”', async () => {
+  const result = mockMonthlyAudit('2026-11');
+  result.summary.expense = { observedCents: 10000, medianCents: 0, deltaCents: 10000, deltaPercent: null };
+  vi.mocked(getMonthlyAudit).mockResolvedValue(result);
+  const mounted = mountUi(StatsAuditCard, {});
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+    const text = visibleText(mounted.root);
+    expect(text).toContain('+¥100.00（—）');
+    expect(text).not.toContain('+¥100.00（新增类别）');
   } finally {
     mounted.unmount();
   }

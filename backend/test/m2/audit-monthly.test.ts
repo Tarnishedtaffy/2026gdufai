@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.ts';
 import type { AppConfig } from '../../src/config/index.ts';
-import { DEFAULT_AUDIT_CONFIG, type AuditConfig } from '../../src/config/audit.ts';
+import { DEFAULT_AUDIT_CONFIG, loadAuditConfig, type AuditConfig } from '../../src/config/audit.ts';
 import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
 import { buildMonthlyAudit, defaultAuditMonth, medianCents } from '../../src/modules/audit/index.ts';
@@ -223,6 +223,14 @@ describe('GET /api/audit/monthly（#108 v1.13 / §2.15）', () => {
     }
   });
 
+  it('month 重复、空串或未提供值都返回 422 field=month', async () => {
+    for (const query of ['month=', 'month=2026-11&month=2026-10']) {
+      const res = await app.inject({ method: 'GET', url: `/api/audit/monthly?${query}` });
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error).toMatchObject({ code: 'INVALID_QUERY_PARAM', field: 'month' });
+    }
+  });
+
   it('省略 month 时默认审计上一个完整自然月', async () => {
     const body = (await audit('')).json();
     expect(body.month).toBe(defaultAuditMonth());
@@ -261,6 +269,20 @@ describe('GET /api/audit/monthly（#108 v1.13 / §2.15）', () => {
 });
 
 describe('审计算法单元行为', () => {
+  it('AUDIT_* 非纯数字、越界与冲突都在启动期报错', () => {
+    for (const raw of ['3abc', '3.5', '0x10', '0', '25']) {
+      expect(() => loadAuditConfig({ AUDIT_BASELINE_MONTHS: raw })).toThrow('AUDIT_BASELINE_MONTHS');
+    }
+    expect(() => loadAuditConfig({ AUDIT_MIN_BASELINE_MONTHS: '9' })).toThrow('AUDIT_MIN_BASELINE_MONTHS');
+  });
+
+  it('AUDIT_* 空白取默认、合法值允许首尾空格', () => {
+    const cfg = loadAuditConfig({ AUDIT_BASELINE_MONTHS: ' 4 ', AUDIT_MIN_BASELINE_MONTHS: '2' });
+    expect(cfg.baselineMonths).toBe(4);
+    expect(cfg.minBaselineMonths).toBe(2);
+    expect(cfg.expenseMinDeltaCents).toBe(DEFAULT_AUDIT_CONFIG.expenseMinDeltaCents);
+  });
+
   it('偶数个基线月的中位数按整数分四舍五入', () => {
     expect(medianCents([1000, 1001])).toBe(1001);
     expect(medianCents([1000, 1002])).toBe(1001);

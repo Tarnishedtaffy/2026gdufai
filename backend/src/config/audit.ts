@@ -40,7 +40,12 @@ function readInt(
   if (raw === undefined || raw.trim() === '') {
     return fallback;
   }
-  const parsed = Number.parseInt(raw, 10);
+  const trimmed = raw.trim();
+  // 只接受纯十进制整数：`Number.parseInt` 会把 `3abc`、`3.5`、`0x10` 悄悄截成 3/3/0。
+  if (!/^\d+$/u.test(trimmed)) {
+    throw new Error(`环境变量 ${name} 必须是 ${min} 到 ${max} 之间的整数，当前值: ${raw}`);
+  }
+  const parsed = Number(trimmed);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
     throw new Error(`环境变量 ${name} 必须是 ${min} 到 ${max} 之间的整数，当前值: ${raw}`);
   }

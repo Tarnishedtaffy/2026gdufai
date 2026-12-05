@@ -741,3 +741,21 @@ ejected；
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **414 例**、frontend 32 文件 **172 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（189 modules，js 307.48 kB / css 93.13 kB）；`git diff --check` 无输出
 - **人工审核**：待 Tarnishedtaffy 复审（PR 待开）
 - **遗留问题**：单笔异常与 `anomaly_flag` 写入不在本 PR；M3 对话工具接入待后续；真实 QQ/微信群通知不涉及
+
+### LOG-Z_Wen-20261205-01
+
+- **时间**：2026-12-05 11:10（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（月度收支异常审计）/ `feat/m2-audit-monthly` / #111
+- **任务**：处理 PR #111 review 6200035885：2 项 P2、3 项 P3 与日志/账号流程确认
+- **关键提示词**：reviewer 结论「实现与契约基本一致，CI 通过；有 2 项 P2 建议修复」
+- **代理做了什么**：
+  - `backend/src/config/audit.ts`：`readInt` 由 `Number.parseInt` 改为「`/^\d+$/` 纯十进制 + `Number` + 范围校验」，`3abc`/`3.5`/`0x10` 等非法值在启动期报错，与 README/§2.15.6 承诺一致
+  - `backend/src/modules/audit/routes.ts`：`firstValue` 换成 `readMonth`，`month` 为重复参数、空串或非字符串时返回 `422 INVALID_QUERY_PARAM`（field=month），不再静默回落默认月；契约 §2.15.2 同步写明
+  - `frontend/src/components/StatsAuditCard.vue`：汇总行新增 `summaryPercent`，`deltaPercent=null` 显示「—」，仅类别 finding 保留「新增类别」；标题由「上月收支异常」改为「月度收支异常」
+  - 测试：后端 `audit-monthly.test.ts` 由 11 例增至 **14 例**（新增配置非法值启动报错、合法值首尾空格、month 重复/空串 422）；前端 `app-audit.test.ts` 由 3 例增至 **4 例**（新增汇报基线为 0 显示「—」、标题断言更新）
+- **决策**：拒绝十六进制/小数/带后缀的环境变量，比 `Number.isInteger` 更严格；`month` 出现即必须合法（契约写明 422 而非回落）；汇总与 finding 的「新增类别」语义分开；P3 的 `substr(occurred_date,1,7)` 索引问题记录为遗留（当前单用户演示数据量小），不改查询形状
+- **流程确认**：PR #111 的推送账号 `ONFAIL` 是 Z_Wen 的代理 GitHub 账号，日志继续按分工写 `docs/agent-logs/Z_Wen.md`（与历史条目一致）；上一条日志中「PR 待开」已由本条目更正为 PR #111
+- **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **417 例**、frontend 32 文件 **173 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 307.52 kB / css 93.13 kB）；`git diff --check` 无输出
+- **人工审核**：请 Tarnishedtaffy 复审
+- **遗留问题**：P3 索引优化、单笔异常与 `anomaly_flag` 写入、M3 对话工具接入

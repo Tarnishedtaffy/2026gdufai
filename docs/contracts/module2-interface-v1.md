@@ -934,6 +934,7 @@ POST /api/transactions/tx_xxx/void
 查询参数：
 
 - `month`：可选，`YYYY-MM`；省略时取上海时区的**上一个完整自然月**。
+- `month` 一旦出现就必须是**非空字符串**：重复出现、空串或非字符串（如 `?month=`、`?month=2026-11&month=2026-10`）同样返回 `422 INVALID_QUERY_PARAM`（`field: "month"`），不会静默回落默认月。
 - 只允许已结束的自然月：`month` 必须严格早于当前月份（例如 2026-11 只能在 2026-12 及以后查询）。
 - 格式非法、年份越界（1970–2100）或月份未结束，统一返回 `422 INVALID_QUERY_PARAM`（`field: "month"`）。
 
