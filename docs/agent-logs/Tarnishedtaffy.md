@@ -742,6 +742,58 @@
 - **人工审核**：reviewer 代行汇总
 - **遗留问题**：#112 中 P1-2 跨月退款预算重算、P1-4 `trustProxy`/CSRF、P1-7 前端审计卡片术语与阈值说明、P2 边界项与文档同步仍待处理
 
+### LOG-Tarnishedtaffy-20261205-11
+
+- **时间**：2026-12-05 16:40（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 / M4 / `fix/m2-refund-budget-recalc` / 待建（Refs #112 P1-2）
+- **任务**：跨月退款作废或调整原账单后，重算原账单所属月份的预算告警
+- **关键提示词**：「按这个方案开始修复 B1 跨月退款和 B2 trustProxy 问题」
+- **代理做了什么**：
+  - 先补 `backend/test/m2/budget-refund.test.ts` 失败用例：原账单在 11 月、退款在 12 月时，重算月份必须同时包含 `2026-11` 与 `2026-12`；同月只保留一个月份
+  - `backend/src/modules/budget/service.ts` 新增 `collectBudgetRecalcMonths`：从本批 `confirmed` 且 `occurredAt` 非空的账单收集月份，再按 `matchedTransactionId` 查询同用户原账单 `occurred_date` 补入原月份
+  - `backend/src/modules/ledger/routes.ts` 导入批次后改用该函数生成月份集合，不再只按本批账单自身月份重算
+- **决策**：预算已用金额仍为读取时实时汇总，本次只补告警重算；原账单查询限定 `user_id`，避免跨用户月份混入；不新增契约字段或环境变量
+- **验证**：`pnpm --filter backend test` 442 例通过；`pnpm --filter backend typecheck` 通过；`pnpm -r lint` 通过
+- **人工审核**：待其他协作者复核（作者不能自审）
+- **遗留问题**：#112 中 P1-4 `trustProxy`/CSRF、P1-7 审计卡片、P2 边界项与文档同步仍待处理
+
+### LOG-Tarnishedtaffy-20261205-12
+
+- **时间**：2026-12-05 16:45（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：基础架构 / 鉴权 / `fix/auth-trust-proxy` / 待建（Refs #112 P1-4）
+- **任务**：落地 `TRUST_PROXY`，修正反代头信任边界与 Cookie 写请求同源校验
+- **关键提示词**：「按这个方案开始修复 B1 跨月退款和 B2 trustProxy 问题」
+- **代理做了什么**：
+  - 先补失败用例：`auth.test.ts` 覆盖 `TRUST_PROXY` 默认 `false` 与显式 `true`；`auth-multi-user.test.ts` 覆盖未开启时伪造 `X-Forwarded-Host` 仍应 403、开启时按受信反代 Host 放行、Origin 不匹配仍 403
+  - `backend/src/config/index.ts` 新增 `trustProxy`（`TRUST_PROXY=true` 开启，默认关闭）并写入 `AppConfig`
+  - `backend/src/app.ts` 把 `trustProxy` 传给 Fastify，并让 `verifySameOriginForCookieMutation` 仅在开启时读取 `X-Forwarded-Host`
+  - `backend/src/modules/auth/routes.ts` 的 `X-Forwarded-Proto` 判断同样受 `trustProxy` 控制
+  - `.env.example` 与 README 环境变量表补 `TRUST_PROXY=false` 说明
+- **决策**：保留契约 §2.14.9「缺失 Origin 的脚本请求放行」不变，避免破坏非浏览器客户端；只修正「不可信反代头」边界。`trustProxy` 采用布尔开关，默认关闭；仅部署在可信反代后时显式设为 `true`
+- **验证**：`pnpm -r typecheck` 通过；`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 44 文件 443 例、frontend 33 文件 180 例）
+- **人工审核**：待其他协作者复核（作者不能自审）
+- **遗留问题**：契约 §2.14.10 的 `TRUST_PROXY` 行与 §2.13 文档同步留待 C 文档任务；#112 其余 P2 边界项未处理
+
+### LOG-Tarnishedtaffy-20261205-13
+
+- **时间**：2026-12-05 16:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2/M4 边界修复 / `fix/m2-p2-boundaries` / 待建
+- **任务**：按 P2 清单修后端边界问题（本轮跳过前端文案 A6/B3/A7）
+- **关键提示词**：「先做后端边界修复，跳过前端文案」
+- **代理做了什么**：
+  - 停用类别过滤：`ledger/transaction-edit.ts` 的类别校验、`budget/repository.ts` 的 `findBudgetCategory` 均增加 `is_active = 1`，停用类别按不存在处理（404 `CATEGORY_NOT_FOUND`）
+  - 时间归一化：`shared/time.ts` 新增 `toShanghaiIso`，把任意合法偏移按瞬时换算为 `+08:00`；`ledger/intake.ts` 入库前归一化 `occurredAt`，`ledger/transaction-edit.ts` 的 PATCH 同样归一化后再比较与落库
+  - 纯利息自愈：`ledger/intake.ts` 纯利息路径改走 `persistNeutralWithHeal`，并支持按派生幂等键 `${key}#interest` 回查，重复提交返回 `duplicate` 而非抛错
+  - 草稿上限：`assistant/tools.ts` 新增并导出 `MAX_COLLECTED_DRAFTS = 20`，`create_capture_draft` 按剩余额度截断；`assistant/service.ts` 返回前再次截断兜底
+  - 新增/补充测试：`time.test.ts`（归一化）、`transaction-edit.test.ts`（停用类别 + 偏移归一化）、`budgets.test.ts`（停用类别）、`import.test.ts`（纯利息重复提交 + 偏移归一化）、`assistant-chat.test.ts`（25 笔截断为 20）
+- **决策**：合法偏移不拒收，统一归一化为 +08:00，符合契约时间口径；停用类别只在「新写入/修改目标」处过滤，不回溯已有引用；纯利息重复提交按幂等返回 `duplicate`，不新增中性记录；草稿上限 20 条为单次对话总量上限
+- **验证**：`tsc --noEmit` 通过；`eslint .` 无告警；后端全量 `vitest run` 44 文件 **447 例**全通过；环境无 docker，未执行 `docker compose up --build`
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：前端文案 A6/B3/A7 未做；B1（#11）/B2（#12）分支仍待分别提 PR
+
 ### LOG-Tarnishedtaffy-20261205-14
 
 - **时间**：2026-12-05 17:05（+08:00）
