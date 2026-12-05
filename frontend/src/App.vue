@@ -38,7 +38,9 @@ const route = useRoute();
 const router = useRouter();
 const activePath = computed(() => route.path);
 const isHome = computed(() => route.path === '/');
-const hideFloatWindow = computed(() => route.path === '/');
+/** 首页与统计页隐藏悬浮球：前者自带输入区，后者已有「问问账本」入口，避免遮挡查账按钮。 */
+const HIDE_FLOAT_PATHS = new Set(['/', '/stats']);
+const hideFloatWindow = computed(() => HIDE_FLOAT_PATHS.has(route.path));
 const keepAuthMounted = computed(() => !auth.isMock.value && route.meta.requiresApi !== false);
 
 watch(() => auth.accountIdentity.value, (next, prev) => {

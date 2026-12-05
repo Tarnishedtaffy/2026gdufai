@@ -108,11 +108,11 @@ it('Bug 2：3D 星图悬停不触发投影中心跳变，焦点提示框禁止�
   expect(engineCode).toContain('hoverId === null');
 });
 
-it('Bug 3 & 4 & 5：左侧导航、右下角 AI 悬浮窗保留、StatsView 跳首页与流式消息更新滚底', async () => {
+it('Bug 3 & 4 & 5：左侧导航保留、统计页隐藏 AI 悬浮球避免遮挡查账、StatsView 跳首页与流式消息更新滚底', async () => {
   const mounted = await mountApp('/stats');
   try {
     expect(allNodes(mounted.root).some(n => n.kind === 'aside' && String(n.props.class).includes('side-nav-bar'))).toBe(true);
-    expect(allNodes(mounted.root).some(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))).toBe(true);
+    expect(allNodes(mounted.root).some(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))).toBe(false);
     expect(visibleText(mounted.root)).not.toContain('问问其喵');
     expect(visibleText(mounted.root)).toContain('前往首页 AI 对话');
   } finally {

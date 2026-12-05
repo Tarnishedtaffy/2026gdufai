@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import CaptureMicrophone from '../capture/CaptureMicrophone.vue';
 import { validateAttachment } from '../../utils/attachment';
+import { DEFAULT_COMPOSER_PLACEHOLDER, resolveComposerPlaceholder } from '../../utils/composer-placeholder';
+import { useNarrowScreen } from '../../composables/useNarrowScreen';
 
 const props = withDefaults(defineProps<{
   modelValue: string;
@@ -11,7 +13,7 @@ const props = withDefaults(defineProps<{
   compact?: boolean;
 }>(), {
   inputId: 'assistant-input',
-  placeholder: '给其喵发消息：查账、看预算，或输入“中午吃饭花了 20 块”',
+  placeholder: DEFAULT_COMPOSER_PLACEHOLDER,
   compact: false,
 });
 
@@ -29,6 +31,10 @@ const previewUrl = ref('');
 const micBusy = ref(false);
 const composing = ref(false);
 const micOpen = ref(false);
+const { narrow } = useNarrowScreen();
+
+/** 移动端默认占位文案过长会在 36px 高度内被裁切，窄屏改用短文案；调用方显式传入的文案保持原样。 */
+const resolvedPlaceholder = computed(() => resolveComposerPlaceholder(props.placeholder, narrow.value));
 
 function revokePreview(): void {
   if (previewUrl.value && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
@@ -128,7 +134,7 @@ function onKeydown(ev: KeyboardEvent): void {
         :value="modelValue"
         rows="1"
         maxlength="400"
-        :placeholder="placeholder"
+        :placeholder="resolvedPlaceholder"
         :disabled="busy"
         @compositionstart="composing = true"
         @compositionend="composing = false; emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
@@ -153,7 +159,6 @@ function onKeydown(ev: KeyboardEvent): void {
     </div>
   </form>
 </template>
-
 <style scoped>
 .chat-composer { display: flex; flex-direction: column; gap: var(--space-2); padding: 10px 12px; border-radius: 26px; background: rgba(13, 10, 28, 0.88); border: var(--border-width) solid rgba(244, 242, 255, 0.16); backdrop-filter: blur(20px); box-shadow: 0 12px 36px rgba(3, 2, 10, 0.55), inset 0 1px 0 rgba(244, 242, 255, 0.1); }
 .chat-composer.is-compact { padding: 8px 10px; border-radius: 20px; }
@@ -172,4 +177,8 @@ textarea::placeholder { color: var(--cosmos-slate); }
 .icon-btn svg, .send-circle svg { pointer-events: none; }
 .send-circle.is-stop { background: rgba(243, 163, 163, 0.22); color: var(--color-danger); border: var(--border-width) solid rgba(243, 163, 163, 0.45); }
 .send-circle:disabled, .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .icon-btn, .send-circle { width: 44px; height: 44px; }
+  textarea { min-height: 44px; }
+}
 </style>

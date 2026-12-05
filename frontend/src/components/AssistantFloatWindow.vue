@@ -121,6 +121,7 @@ onBeforeUnmount(() => {
 .win-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .win-chip { min-height: 30px; padding: 2px 10px; border-radius: var(--radius-pill); border: var(--border-width) solid var(--color-border); background: var(--cosmos-glass-fill); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 @media (max-width: 767px) {
+  .win-btn { min-height: 40px; padding: 6px 12px; }
   .float-trigger { right: var(--space-3); bottom: calc(var(--size-bottom-nav) + env(safe-area-inset-bottom, 0px) + var(--space-3)); }
   .float-window, .float-window.is-expanded { left: var(--space-2); right: var(--space-2); width: auto; bottom: calc(var(--size-bottom-nav) + env(safe-area-inset-bottom, 0px) + var(--space-2)); height: min(30rem, calc(100dvh - var(--size-bottom-nav) - env(safe-area-inset-bottom, 0px) - 4.5rem)); }
 }

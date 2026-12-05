@@ -36,7 +36,13 @@ const featureLinks = [
         <span class="brand-star" aria-hidden="true">✦</span>
         <span class="brand-name">其喵理财助手</span>
       </RouterLink>
-      <button type="button" class="side-icon-btn" title="折叠侧边栏" aria-label="折叠侧边栏" @click="emit('toggleCollapse')">
+      <button
+        type="button"
+        class="side-icon-btn"
+        :title="mobileOpen ? '关闭侧边栏' : '折叠侧边栏'"
+        :aria-label="mobileOpen ? '关闭侧边栏' : '折叠侧边栏'"
+        @click="mobileOpen ? emit('closeMobile') : emit('toggleCollapse')"
+      >
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
         </svg>
@@ -110,6 +116,7 @@ const featureLinks = [
 .acc-meta small { font-size: 11px; color: var(--cosmos-slate); }
 @media (max-width: 767px) {
   .mobile-mask { display: block; position: fixed; inset: 0; background: rgba(3, 2, 8, 0.6); z-index: 38; }
+  .side-icon-btn { width: 44px; height: 44px; }
   .chat-sidebar, .chat-sidebar.is-collapsed { display: none; position: fixed; left: 0; top: 0; bottom: 0; z-index: 40; width: min(82vw, 18rem); }
   .chat-sidebar.is-mobile-open { display: flex; }
 }

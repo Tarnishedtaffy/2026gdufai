@@ -759,3 +759,23 @@ ejected；
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **417 例**、frontend 32 文件 **173 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 307.52 kB / css 93.13 kB）；`git diff --check` 无输出
 - **人工审核**：请 Tarnishedtaffy 复审
 - **遗留问题**：P3 索引优化、单笔异常与 `anomaly_flag` 写入、M3 对话工具接入
+
+### LOG-Z_Wen-20261206-01
+
+- **时间**：2026-12-06 00:40（+08:00）
+- **工具/模型**：Antigravity / DeepSeek Harness
+- **模块 / 分支 / PR**：前端（移动端与悬浮窗）/ `feat/fe-mobile-153` / 待开（Closes #153）
+- **任务**：修复 issue #153 真机复审的 5 项问题（384×693 视口）：统计页悬浮球遮挡「查账」按钮、首页输入框 placeholder 换行裁切、移动端折叠侧边栏无效、触控目标小于 44px、favicon 404
+- **关键提示词**（用户转发 issue #153 链接）：「https://github.com/Tarnishedtaffy/2026gdufai/issues/153」
+- **代理做了什么**：
+  - `frontend/src/App.vue`：`HIDE_FLOAT_PATHS = new Set(['/', '/stats'])`，统计页与首页不渲染 AssistFloatWindow（统计页保留「问问账本」「前往首页 AI 对话」入口）
+  - `frontend/src/components/chat/ChatComposer.vue`：窄屏（≤767px）时默认长 placeholder 换成短文案「给其喵发消息…」；`.icon-btn`/`.send-circle` 在移动端改为 44×44，textarea 最小高度 44px；文件保持在 185 行门禁内
+  - 新增 `frontend/src/utils/composer-placeholder.ts` 与 `frontend/src/composables/useNarrowScreen.ts`（`matchMedia('(max-width: 767px)')` 监听）
+  - `frontend/src/components/chat/ChatSidebar.vue`：移动抽屉打开时的折叠按钮改为触发 `closeMobile`，标题/aria-label 变「关闭侧边栏」，按钮 44×44
+  - `frontend/src/components/AssistantFloatWindow.vue`：移动端窗口按钮最小高度 40px、内边距加大
+  - `frontend/index.html`：内联 SVG data URI favicon，消除 `/favicon.ico` 404
+  - 测试：更新「统计页隐藏悬浮球」回归断言；新增 `frontend/app-mobile-153.test.ts` 4 例（窄屏文案、关闭侧边栏、44/40px 与图标静态断言、/stats 隐藏而 /budget 保留）
+- **决策**：统计页隐藏悬浮球而非改成 `pointer-events: none`，因为页面已提供对话入口，且避免在「查账」按钮上方保留不可见热区；窄屏 placeholder 只替换默认文案，调用方自定义文案不受影响
+- **验证**：`pnpm --filter frontend typecheck` 全绿；`pnpm --filter frontend test` 38 文件 **211 例**全部通过；`pnpm --filter frontend build` 通过（css 94.56 kB、js 333.25 kB）
+- **人工审核**：请 @Tarnishedtaffy 复审
+- **遗留问题**：真机会话中「最近一条素材」等数据属演示态，未在本次修复范围；#153 无其他未处理项
