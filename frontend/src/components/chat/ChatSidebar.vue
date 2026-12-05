@@ -2,7 +2,7 @@
 import { useAuthSession } from '../../composables/useAuthSession';
 import type { ChatThread } from '../../composables/useChatSessions';
 
-defineProps<{
+const props = defineProps<{
   collapsed: boolean;
   mobileOpen: boolean;
   motionPaused: boolean;
@@ -18,6 +18,11 @@ const emit = defineEmits<{
   deleteChat: [id: string];
   toggleMotion: [];
 }>();
+
+function onCollapseClick(): void {
+  if (props.mobileOpen) { emit('closeMobile'); return; }
+  emit('toggleCollapse');
+}
 
 const auth = useAuthSession();
 const featureLinks = [
@@ -36,7 +41,7 @@ const featureLinks = [
         <span class="brand-star" aria-hidden="true">✦</span>
         <span class="brand-name">其喵理财助手</span>
       </RouterLink>
-      <button type="button" class="side-icon-btn" title="折叠侧边栏" aria-label="折叠侧边栏" @click="emit('toggleCollapse')">
+      <button type="button" class="side-icon-btn" :title="mobileOpen ? '关闭侧边栏' : '折叠侧边栏'" :aria-label="mobileOpen ? '关闭侧边栏' : '折叠侧边栏'" @click="onCollapseClick">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
         </svg>
@@ -112,5 +117,6 @@ const featureLinks = [
   .mobile-mask { display: block; position: fixed; inset: 0; background: rgba(3, 2, 8, 0.6); z-index: 38; }
   .chat-sidebar, .chat-sidebar.is-collapsed { display: none; position: fixed; left: 0; top: 0; bottom: 0; z-index: 40; width: min(82vw, 18rem); }
   .chat-sidebar.is-mobile-open { display: flex; }
+  .side-icon-btn { width: var(--size-touch); height: var(--size-touch); }
 }
 </style>
