@@ -35,7 +35,7 @@ export const ASSISTANT_TOOLS: readonly ResponsesToolDefinition[] = [
   {
     type: 'function',
     name: 'get_categories',
-    description: '获取全部记账类别列表（包含类别 id、名称、收支方向 kind 及关键词）。',
+    description: '获取可用记账类别列表（停用类别不参与，包含类别 id、名称、收支方向 kind 及关键词）。',
     parameters: {
       type: 'object',
       properties: {},
@@ -378,7 +378,7 @@ export async function executeAssistantTool(
     let output: unknown;
     switch (name) {
       case 'get_categories':
-        output = { categories: listCategoryItems(ctx.db) };
+        output = { categories: listCategoryItems(ctx.db).filter((category) => category.isActive) };
         break;
       case 'query_stats':
         output = handleQueryStats(parsedArgs, ctx);
