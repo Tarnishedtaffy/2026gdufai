@@ -61,7 +61,13 @@ beforeEach(() => {
     removeEventListener: vi.fn(),
   });
   vi.mocked(getCategories).mockResolvedValue(MOCK_CATEGORIES);
-  vi.mocked(listTransactions).mockResolvedValue(listResponse(sampleItems));
+  vi.mocked(listTransactions).mockImplementation(async (query) => {
+    const keyword = query.keyword?.trim().toLowerCase();
+    const items = keyword
+      ? sampleItems.filter(tx => `${tx.merchant} ${tx.rawText ?? ''}`.toLowerCase().includes(keyword))
+      : sampleItems;
+    return listResponse(items);
+  });
 });
 
 afterEach(() => {
@@ -80,14 +86,18 @@ describe('P3 账单仙女座星图与查询联动', () => {
       expect(searchInput).toBeDefined();
 
       await dispatch(searchInput, 'input', '星尘咖啡');
-      expect(visibleText(mounted.root)).toContain('命中 1 / 4 笔');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(visibleText(mounted.root)).toContain('命中 1 / 1 笔');
       expect(visibleText(mounted.root)).toContain('星尘咖啡');
       expect(visibleText(mounted.root)).not.toContain('兼职报酬');
 
-      await dispatch(searchInput, 'input', '不存在的商户');
+      const searchAgain = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.type === 'search')!;
+      await dispatch(searchAgain, 'input', '不存在的商户');
+      await new Promise(resolve => setTimeout(resolve, 300));
       expect(visibleText(mounted.root)).toContain('当前检索条件下没有匹配账单');
       const clearBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '清空检索')!;
       await dispatch(clearBtn, 'click');
+      await new Promise(resolve => setTimeout(resolve, 300));
       expect(visibleText(mounted.root)).toContain('兼职报酬');
 
       const neutralBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '退款·还款')!;

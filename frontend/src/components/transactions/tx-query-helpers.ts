@@ -143,6 +143,7 @@ export function useTransactionsList(openAccessPanel: () => void, onResetSelectio
   const { categories, loadCategories } = useCategories();
   const selectedCategoryIds = ref<number[]>([]);
   const selectedEntryType = ref<'all' | 'normal' | 'refund' | 'repayment'>('all');
+  const keyword = ref('');
   const timeFilter = ref<TimeFilterState>(createDefaultTimeFilter());
   const filterOpen = ref(false);
   const items = ref<TransactionItem[]>([]);
@@ -170,13 +171,14 @@ export function useTransactionsList(openAccessPanel: () => void, onResetSelectio
     loading.value = true; error.value = null;
     try {
       const catId = selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null;
+      const categoryIds = selectedCategoryIds.value.length >= 2 ? [...selectedCategoryIds.value] : undefined;
       const limit = selectedCategoryIds.value.length >= 2 ? 50 : 10;
-      const res = await listTransactions({ cursor, limit, categoryId: catId, entryType: selectedEntryType.value, from: timeRange.value.from, to: timeRange.value.to });
+      const res = await listTransactions({ cursor, limit, categoryId: catId, categoryIds, keyword: keyword.value, entryType: selectedEntryType.value, from: timeRange.value.from, to: timeRange.value.to });
       if (requestId !== latestRequestId) return;
       items.value = reset ? res.items : [...items.value, ...res.items];
       nextCursor.value = res.page.nextCursor; hasMore.value = res.page.hasMore;
       const curScope = scopeKey();
-      if (selectedCategoryIds.value.length === 0 || catId === null) {
+      if (selectedCategoryIds.value.length === 0) {
         segmentItems.value = items.value; segmentScopeKey = curScope;
       } else if (segmentScopeKey !== curScope) {
         try {
@@ -191,5 +193,5 @@ export function useTransactionsList(openAccessPanel: () => void, onResetSelectio
     } finally { if (requestId === latestRequestId) loading.value = false; }
   }
 
-  return { categories, loadCategories, selectedCategoryIds, selectedEntryType, timeFilter, timeRange, filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList };
+  return { categories, loadCategories, selectedCategoryIds, selectedEntryType, keyword, timeFilter, timeRange, filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList };
 }
