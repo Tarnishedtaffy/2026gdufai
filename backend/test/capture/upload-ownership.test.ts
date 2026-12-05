@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +29,11 @@ const WAV_BYTES = Buffer.from(
 );
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
+const latestMigrationVersion = Math.max(
+  ...readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .map((file) => Number(file.slice(0, 3)))
+);
 
 function extractCookie(setCookieHeader: string | string[] | undefined): string {
   const first = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader;
@@ -317,7 +322,7 @@ describe('M1/M2 sourceRef 多用户归属隔离（#112 P0-1）', () => {
     expect(aReceipt.rawPayload).toEqual(PNG_BYTES);
   });
 
-  it('v4 升级到 v5 自动回填历史账单 sourceRef 归属，防止他人抢占或读取', async () => {
+  it('v4 旧库升级后自动回填历史账单 sourceRef 归属，防止他人抢占或读取', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'gdufai-v4-v5-'));
     const dbPath = join(dir, 'legacy-v4.db');
     const uploadDir = join(dir, 'uploads');
@@ -376,7 +381,7 @@ describe('M1/M2 sourceRef 多用户归属隔离（#112 P0-1）', () => {
       rmSync(dir, { recursive: true, force: true });
     });
 
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(5);
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(latestMigrationVersion);
     expect(findCaptureUploadOwner(db, saved.upload.sourceRef)).toBe('u_001');
 
     // 其他新注册用户无法盗用历史 u_001 的受控 sourceRef
