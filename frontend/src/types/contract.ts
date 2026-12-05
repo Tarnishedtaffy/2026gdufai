@@ -181,6 +181,7 @@ export interface RecordingProgress {
 
 export interface TransactionFilter {
   categoryId: number | null;
+  categoryIds: number[] | null;
   from: string | null;
   to: string | null;
   direction: Direction | null;
@@ -294,6 +295,7 @@ export interface TransactionQuery {
   cursor?: string | null;
   limit?: number;
   categoryId?: number | null;
+  categoryIds?: number[];
   direction?: Direction | null;
   from?: string | null;
   to?: string | null;

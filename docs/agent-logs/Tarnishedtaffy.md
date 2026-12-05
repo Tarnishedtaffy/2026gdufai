@@ -567,7 +567,130 @@
 - **人工审核**：待审核
 - **遗留问题**：待 push 后在 #107 回复 ONFAIL 请求按新 head 重审；#110 契约冻结与 #109 rebase 待后续
 
-### LOG-Tarnishedtaffy-20261205-06
+### LOG-Tarnishedtaffy-20261205-01
+
+- **时间**：2026-12-05 14:52（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M4 + M2 合并 / `feat/m4-budget-email` / #109
+- **任务**：解决 #109 与 `main`（#111 月度审计合入后）的合并冲突
+- **关键提示词**：「帮我解决 #109 的冲突」
+- **代理做了什么**：
+  - 将 `origin/main`（bd7d687）合并进 PR #109 分支，仅两处文本冲突：
+    - `backend/src/app.ts`：合并导入与注册逻辑，同时保留 `registerAuditRoutes` 与 `registerBudgetEmailNotifications` / `registerBudgetRoutes`
+    - `backend/src/config/index.ts`：同时保留 `smtp` / `smtpMissingFields` 与 `audit` 字段，并在 `loadConfig` 中同时展开 `loadSmtpConfig(env)` 与 `loadAuditConfig(env)`
+  - 提交合并提交 `9e25a7f`，不使用 rebase / force push，保留 PR 原作者历史
+- **决策**：冲突本质是 #109 的 SMTP 预算邮件与 #111 的月度审计都改了 `app.ts` 注册段和 `AppConfig`；按「两者共存」处理，不改任何一方语义。选择 merge 而非 rebase，避免改写他人分支历史
+- **验证**：`-r typecheck`、`-r lint` 通过；`-r test` 全绿（backend 41 文件 422 项、frontend 32 文件 173 项）；`VITE_USE_MOCK=false` 前端构建成功（189 modules，307.52 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：需将合并结果推送到 `GITHUUUUUU66/2026gdufai` 的 PR head 分支；#109 仍为 Draft 且有 CHANGES_REQUESTED 流程项待关闭
+### LOG-Tarnishedtaffy-20261205-03
+
+- **时间**：2026-12-05 13:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + 前端 / `feat/transactions-server-filters` / 待建
+- **任务**：把账单关键词检索与多选类别筛选改为服务端，并让助手只使用停用类别之外的有效类别
+- **关键提示词**：「继续推进 看看能做什么 先别提交」「继续补齐剩余代码」
+- **代理做了什么**：
+  - `docs/contracts/module2-interface-v1.md`：v1.14 为 `GET /api/transactions` 新增可选 `categoryIds` 与响应 `filter.categoryIds`，补 §2.3 口径与 §5 变更记录（contract-change issue #117）
+  - `backend/src/modules/ledger/routes.ts`、`transactions.ts`：解析并校验 `categoryIds`（去重、与 `categoryId` 互斥、非法项 422），SQL 用 `IN (...)` 过滤，`summary` / `isEmpty` / 游标沿用筛选集
+  - `frontend/src/components/transactions/tx-query-helpers.ts`：关键词改为 250ms 防抖后请求服务端；多选类别透传 `categoryIds`；类别语料条改用独立基线数据，避免筛选后被裁成只剩选中类别
+  - `frontend/src/views/TransactionsView.vue`：搜索改由服务端结果驱动；关键词无结果时展示「当前检索条件下没有匹配账单」而不是全局空态
+  - `backend/src/modules/assistant/{service,tools}.ts`：类别上下文与 `get_categories` 只返回 `isActive=true` 的类别
+  - 测试：后端新增 categoryIds 过滤/互斥/非法项用例；前端新增多选+关键词透传用例，并更新受服务端筛选影响的星图、分页与契约字段断言
+- **决策**：采用只增不删的契约增量，不删除 `categoryId`；保留快捷作用域（全部/支出/收入/退款·还款）为本地过滤，其余筛选交给服务端；历史账单与类别字典仍返回停用类别，只有助手自动分类上下文排除停用项
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 41 文件 419 项、frontend 32 文件 174 项）；`VITE_USE_MOCK=false` 构建通过（307.78 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：真实 AI Key 端到端验收、M4 通知投递未包含在本 PR
+
+### LOG-Tarnishedtaffy-20261205-04
+
+- **时间**：2026-12-05 14:40（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + M3 + 前端 / `feat/transactions-server-filters` / #118
+- **任务**：处理 PR #118 review 的 4 个非阻塞项：检索计数语义、`categoryIds` 上限、停用类别助手回归测试、清空检索防抖与 mock 回显去重
+- **关键提示词**：「关键词非空时改为只显示命中 N 笔」「parseCategoryIds 最多 50 个 id，超限 422」「验证停用类别不进提示词/get_categories，历史统计仍可查」「清空检索先取消 debounce」「mock db 的 categoryIds 回显补 Set 去重」
+- **代理做了什么**：
+  - `frontend/src/components/transactions/TransactionsQueryToolbar.vue`：关键词非空时只显示「命中 N 笔」，无关键词保留「命中 N / Y 笔」
+  - `frontend/src/views/TransactionsView.vue`：新增 `clearSearch`，清空时先取消关键词 debounce 并抑制 watch 的二次调度，一次请求同时清空关键词、快捷作用域与类别；压缩同文件无关行以维持静态门禁 ≤200 行
+  - `backend/src/modules/ledger/routes.ts`：`parseCategoryIds` 去重后超过 50 个返回 `422 INVALID_QUERY_PARAM`（`field: "categoryIds"`）
+  - `frontend/src/mock/db.ts`：`filter.categoryIds` 回显改为 `[...new Set(...)]`，与后端去重口径对齐
+  - `docs/contracts/module2-interface-v1.md`：§2.2/§2.3 补 `categoryIds` 去重后上限 50 与 422 语义，§5 v1.14 变更记录同步
+  - 测试：后端补 50/51 个 id 边界（含去重后计数）与助手停用类别回归（系统提示词、`get_categories`、历史 `query_stats`）；前端更新关键词计数断言并新增「清空检索仅一次请求」用例
+- **决策**：上限在共享的 `parseCategoryIds` 中实现，因此 `/api/stats` 同受约束，契约 §2.2 一并注明；停用类别只从助手上下文和 `get_categories` 排除，历史统计与账单查询仍按原类别 id 可查；清空检索用一次性抑制标志避免 watch 再次调度
+- **验证**：`node /root/.nvm/versions/node/v24.1.0/lib/node_modules/pnpm/dist/pnpm.cjs -r typecheck` 通过；`-r lint` 通过；`-r test` 全绿（backend 41 文件 421 项、frontend 32 文件 175 项）；`VITE_USE_MOCK=false` 前端构建成功（189 modules，307.94 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：`categoryIds` 上限是否需要在 #117 contract-change 中单独标注仍待 Z_Wen / mianyoubiaoqing 确认
+
+### LOG-Tarnishedtaffy-20261205-05
+
+- **时间**：2026-12-05 15:30（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 + 契约 / `feat/transactions-server-filters` / #118
+- **任务**：处理 `cd7f2ac` 复核指出的两处遗留——搜索框提示与实际匹配范围不一致、关键词命中数只统计当前已加载页
+- **关键提示词**：「把 placeholder 改为商户或备注」「命中数改用响应 summary.count，在 useTransactionsList 暴露 summary」
+- **代理做了什么**：
+  - `frontend/src/components/transactions/TransactionsQueryToolbar.vue`：placeholder 改为「搜索商户或备注（按 / 聚焦，↑↓ 切换星标）」，不再宣称支持分类/日期
+  - `frontend/src/components/transactions/tx-query-helpers.ts`：`useTransactionsList` 新增 `summary` ref，`fetchList` 在请求有效时写入 `res.summary`
+  - `frontend/src/views/TransactionsView.vue`：关键词非空时 `matched-count` 取 `summary.count`，无关键词仍用 `visibleItems.length`
+  - `docs/contracts/module2-interface-v1.md`：§5 v1.14 补充 §2.2 `GET /api/stats` 的 `categoryIds` 同样受去重后最多 50 个约束
+  - 测试：`app-transactions-galaxy.test.ts` mock 的 `summary.count` 随筛选结果更新；`app-transactions-pagination.test.ts` 新增「关键词命中数使用服务端 summary.count」用例
+- **决策**：关键词由服务端筛选，检索范围只覆盖商户/备注，placeholder 如实描述；命中总数以服务端筛选集为准，页面另以「已加载 N 笔」展示本地已取条数
+- **验证**：`pnpm --filter frontend typecheck` 通过；`pnpm --filter frontend test` 全绿（32 文件 176 项）
+- **人工审核**：待审核
+- **遗留问题**：无
+
+### LOG-Tarnishedtaffy-20261205-02
+
+- **时间**：2026-12-05 13:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 + M2 / `fix/audit-followups` / 待建
+- **任务**：按 #112 复核结论修复 4 项已确认问题
+- **关键提示词**：「继续推进 看看能做什么 先别提交」「推荐提交修复」
+- **代理做了什么**：
+  - 预算进度：`frontend/src/views/BudgetView.vue` 改为按 `spentCents/amountCents` 精确计算并向下取整；`backend/src/modules/budget/service.ts` 补注释说明 `usageRatio` 仅展示、`level` 按精确分判断
+  - 账号切换：`frontend/src/composables/useAuthSession.ts` 新增 `accountIdentity`（登录态 + 认证方式 + userId），`frontend/src/App.vue` 用其清理对话/草稿并作为页面 key
+  - 审计配置：`backend/src/config/audit.ts` 的默认冷启动门限收敛到 `baselineMonths`
+  - 类别迁移：`backend/src/modules/ledger/routes.ts` 的 `reassign` 补 `requireCategoryAdmin`
+  - 测试：`app-budget`、`app-auth-harness`、`audit-monthly`、`auth-multi-user` 补回归
+- **决策**：预算不在后端改 `level` 语义，改前端展示用精确分向下取整，避免 79.99% 被显示为 80%；迁移权限按契约 §2.14.12 执行
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 通过（backend 41 文件 418 项、frontend 32 文件 174 项）；`VITE_USE_MOCK=false` 构建通过（190 modules）
+- **人工审核**：待审核
+- **遗留问题**：账单搜索/多选服务端筛选、停用类别过滤尚未处理
+
+### LOG-Tarnishedtaffy-20261205-07
+
+- **时间**：2026-12-05 15:05（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2（月度审计）/ `perf/m2-audit-index` / 待建（Refs #112）
+- **任务**：接手 Z_Wen 遗留的 P3 项，优化月度审计查询对 `occurred_date` 的使用以命中现有索引
+- **关键提示词**：「如果作者是 Z_wen 就接手他的任务，但必须了解确认进程」；确认后选择「P3 索引优化」
+- **代理做了什么**：
+  - `backend/src/modules/audit/repository.ts`：新增 `monthStart` / `nextMonthStart`，把 `listMonthsWithData`、`countMonthTransactions`、`listCategoryMonthTotals` 的 `substr(occurred_date, 1, 7)` 过滤条件改为左闭右开的 `occurred_date` 日期区间；`SELECT` / `GROUP BY` 仍用 `substr` 产出月份
+  - `backend/test/m2/audit-monthly.test.ts`：抽出 `insertTxInto`，新增独立内存库用例覆盖月末/月初边界、退款/作废/跨用户排除与不连续基线月
+- **决策**：不新增索引、不改契约；复用已有 `idx_tx_user_entry_date`。用 OR 组合多段月份区间保持「只统计指定基线月」的原语义；已用 `EXPLAIN QUERY PLAN` 确认三条查询均走 `SEARCH ... USING INDEX idx_tx_user_entry_date`，无 `SCAN transactions`
+- **验证**：`-r typecheck`、`-r lint` 通过；`-r test` 全绿（backend 41 文件 418 项、frontend 32 文件 173 项）
+- **人工审核**：待审核
+- **遗留问题**：M3 `audit_last_month` 工具与单笔异常 `anomaly_flag` 仍需先开 contract-change issue，未在本 PR 处理
+
+### LOG-Tarnishedtaffy-20261205-08
+
+- **时间**：2026-12-05 15:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M3 助手 + M2 审计 / `feat/m3-audit-last-month-tool` / 待建
+- **任务**：接手 Z_Wen 遗留的 M3 `audit_last_month` 工具
+- **关键提示词**：「先完成 Z_Wen 遗留 并且审议全部待审议的内容」
+- **代理做了什么**：
+  - 先开 contract-change issue #120，确认只增工具、不新增端点/表/列
+  - `backend/src/modules/assistant/tools.ts`：新增 `audit_last_month` 工具定义与处理器，复用 `buildMonthlyAudit`，支持可选 `month`，返回状态、基线月、汇总、三类 finding、阈值与元信息，金额分/元双写
+  - `backend/src/modules/assistant/service.ts`、`backend/src/app.ts`：把 `config.audit` 注入工具上下文
+  - `docs/contracts/module2-interface-v1.md`：§2.13 工具清单与说明、§2.15.8 兼容性、§5 升至 v1.15；同时修正「固定 DEMO_USER_ID」过期表述
+  - 新增 `backend/test/assistant/audit-tool.test.ts` 4 例：工具注册、缺省上月、用户隔离、未结束月份错误
+- **决策**：工具只读并复用 §2.15 口径，不复制规则；`month` 缺省按 `sentAt` 的上海时区上一个完整自然月；阈值从 `AppConfig.audit` 注入，测试可用默认值；契约版本用 v1.15，v1.14 留给进行中的 #117，合并时按顺序解决头部冲突
+- **验证**：`--filter backend typecheck` 通过；`--filter backend lint` exit 0；`--filter backend test` 42 文件 **421 例**全通过；`git diff --check` 待跑
+- **人工审核**：待 Tarnishedtaffy 本人之外的另一位协作者复核（作者不能自审）
+- **遗留问题**：单笔异常 `anomaly_flag` 的规则口径未定，已向项目负责人确认后再实现
+
+### LOG-Tarnishedtaffy-20261205-09
 
 - **时间**：2026-12-05 15:30（+08:00）
 - **工具/模型**：Trae / DeepSeek-V4.1-Flash
@@ -585,6 +708,7 @@
 - **验证**：`--filter backend typecheck` 通过；`--filter backend lint` exit 0；`--filter backend test` 42 文件 **423 例**全通过；`--filter frontend typecheck` 通过；`git diff --check` 待跑
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：历史存量不回填；如需回填另起迁移与契约变更
+
 
 
 
