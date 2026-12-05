@@ -811,6 +811,40 @@
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：#112 P1-6（预算历史阈值/账单搜索）与 P2 其余前端项未处理
 
+### LOG-Tarnishedtaffy-20261205-15
+
+- **时间**：2026-12-05 17:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：reviewer 汇总 + M2 审计 / `fix/m2-audit-zero-income` / 待建（Refs #112 P1-3）
+- **任务**：以 reviewer 身份审议并合并 #125–#128，然后修复 P1-3「收入归零未豁免门限」
+- **关键提示词**：「开始审议 然后做未完成的部分」
+- **代理做了什么**：
+  - 逐个复核 #125/#126/#127/#128 的 CI（install/typecheck/lint/test/build、Docker build/smoke 全绿）与 diff，按日志编号顺序 squash 合并；后续分支先合入最新 `main`，仅解决 `docs/agent-logs/Tarnishedtaffy.md` 尾部追加冲突（保留两条记录，不改写已提交内容）
+  - `backend/src/modules/audit/service.ts`：收入类别 `observedCents = 0 && median > 0` 时直接入列 `incomeBelowMedian`，不再受 `incomeMinDeltaCents` / `incomeMinPercent` 门限限制（#108 口径 #8）
+  - `frontend/src/mock/audit.ts`：mock 同口径对齐，收入归零直接按 `-100%` 入列
+  - 先补失败用例：后端 `audit-monthly.test.ts` 用基线 50 元、审计月无收入的独立库验证不受金额门限影响；前端 `app-audit.test.ts` 追加基线「转账」50 元后断言 `-100%`
+- **决策**：`observed = 0 && median > 0` 的 `deltaPercent` 本即 `-100`，无需额外计算；仅收入方向豁免，支出新增类别仍走 `newCategoryMinCents`；mock 与后端保持同一判断条件，避免演示模式漏报
+- **验证**：后端 `tsc --noEmit`、`eslint src/modules/audit/service.ts test/m2/audit-monthly.test.ts` 通过，全量 `vitest run` 45 文件 **453 例**全通过；前端 `vue-tsc --noEmit` 通过，全量 `vitest run` 33 文件 **181 例**全通过
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：P1-6 预算历史 >100% 阈值无法移除、P2 同日排序与文档同步（TRUST_PROXY 契约行、GLOSSARY 术语统一）仍待处理
+
+### LOG-Tarnishedtaffy-20261205-16
+
+- **时间**：2026-12-05 17:25（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端预算 / `fix/fe-budget-threshold` / 待建（Refs #112 P1-6）
+- **任务**：历史 >100% 预算阈值可编辑删除，超 5 个时显式报错而非静默截断
+- **关键提示词**：「开始审议 然后做未完成的部分」
+- **代理做了什么**：
+  - `components/BudgetForm.vue`：`extraThresholds` 由只读数字数组改为带稳定 id 的可编辑行，每行提供输入框与「删除」按钮；编辑历史预算时 101–200 阈值进入可编辑区，用户可修改或删除
+  - 提交改为 `activeThresholds`：合并提前/用完/附加阈值后去重升序，不再 `.slice(0, 5)`；去重后超过 5 个时显示「提醒阈值去重后最多 5 个」并禁用提交；附加阈值留空或 0 视为不提交
+  - 先补失败用例：`app-budget.test.ts` 覆盖「删除 120% 后仅提交 [80,100]」与「6 个阈值时提示并阻止提交」
+  - 为满足 `bugtest.test.ts` 单文件 ≤200 行硬约束，压缩新增代码与模板至 199 行
+- **决策**：保留 80%/100% 两个快捷开关，其余历史阈值作为可编辑附加行；删除即不再回传，避免强制保留无法移除的配置；超过 5 个显式报错，符合契约 §2.4 的 422 口径，不静默丢弃用户数据；留空/0 均表示关闭
+- **验证**：`vue-tsc --noEmit` 通过；`app-budget.test.ts` 11 例通过；前端全量 `vitest run` 33 文件 **182 例**全通过（含单文件 200 行静态扫描）
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：P2 同日排序（`ledger/transactions.ts` 改按 `occurred_at DESC`）与文档同步（TRUST_PROXY 契约行、GLOSSARY §2/§9 术语统一）仍待处理
+
 ### LOG-Tarnishedtaffy-20261205-17
 
 - **时间**：2026-12-05 17:28（+08:00）
