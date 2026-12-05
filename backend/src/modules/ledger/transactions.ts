@@ -1,9 +1,15 @@
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
+import {
+  readTransactionAnomalyReason,
+  type TransactionAnomalyReason
+} from '../audit/transaction-anomaly.ts';
 import type { Direction } from './types.ts';
 
 export interface TransactionListQuery {
   readonly categoryId?: number;
+  /** v1.14：多选类别；与 categoryId 互斥。 */
+  readonly categoryIds?: readonly number[];
   readonly from?: string;
   readonly to?: string;
   readonly direction?: 'expense' | 'income';
@@ -30,6 +36,8 @@ export interface TransactionItem {
   sourceRef: string | null;
   status: string;
   anomalyFlag: boolean;
+  /** v1.16：单笔异常原因；非异常为 null。 */
+  anomalyReason: TransactionAnomalyReason | null;
   entryType: 'normal' | 'refund' | 'repayment';
   settledAt: string | null;
   /** v1.6：退款/还款匹配到的原账单 id；normal 或未匹配为 null。 */
@@ -39,6 +47,7 @@ export interface TransactionItem {
 export interface TransactionListResult {
   filter: {
     categoryId: number | null;
+    categoryIds: number[] | null;
     from: string | null;
     to: string | null;
     direction: 'expense' | 'income' | null;
@@ -154,6 +163,7 @@ interface ListRow {
   source_ref: string | null;
   status: string;
   anomaly_flag: number;
+  anomaly_reason: string | null;
   category_id: number | null;
   category_name: string | null;
   category_color: string | null;
@@ -178,12 +188,24 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
     invalid('from 不能晚于 to');
   }
   const keyword = normalizeKeyword(query.keyword);
+  if (query.categoryId !== undefined && query.categoryIds !== undefined) {
+    invalid('categoryId 与 categoryIds 不能同时使用', 'categoryIds');
+  }
+  if (query.categoryIds !== undefined) {
+    if (query.categoryIds.length === 0 || query.categoryIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+      invalid('categoryIds 必须是逗号分隔的正整数', 'categoryIds');
+    }
+  }
 
   const filterConditions: string[] = [];
   const filterParams: Array<string | number> = [];
   if (query.categoryId !== undefined) {
     filterConditions.push('t.category_id = ?');
     filterParams.push(query.categoryId);
+  }
+  if (query.categoryIds !== undefined) {
+    filterConditions.push(`t.category_id IN (${query.categoryIds.map(() => '?').join(', ')})`);
+    filterParams.push(...query.categoryIds);
   }
   if (query.from !== undefined) {
     filterConditions.push('t.occurred_date >= ?');
@@ -235,7 +257,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
   const rows = db
     .prepare(
       `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.note, t.occurred_at, t.occurred_date,
-              t.category_confidence, t.source_modality, t.source_ref, t.status, t.anomaly_flag, t.entry_type,
+              t.category_confidence, t.source_modality, t.source_ref, t.status, t.anomaly_flag, t.anomaly_reason, t.entry_type,
               t.settled_at, t.matched_transaction_id,
               c.id AS category_id, c.name AS category_name, c.color AS category_color, c.icon AS category_icon
          FROM transactions t
@@ -285,6 +307,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
       sourceRef: row.source_ref,
       status: row.status,
       anomalyFlag: row.anomaly_flag === 1,
+      anomalyReason: row.anomaly_flag === 1 ? readTransactionAnomalyReason(row.anomaly_reason) : null,
       entryType: row.entry_type,
       settledAt: row.settled_at,
       matchedTransactionId: row.matched_transaction_id
@@ -302,6 +325,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
   return {
     filter: {
       categoryId: query.categoryId ?? null,
+      categoryIds: query.categoryIds === undefined ? null : [...query.categoryIds],
       from: query.from ?? null,
       to: query.to ?? null,
       direction: query.direction ?? null,

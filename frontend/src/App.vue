@@ -9,9 +9,10 @@ import { captureContextKey, resetCaptureForAccountSwitch } from './composables/u
 import { assistantChatKey, createAssistantChat } from './composables/useAssistantChat';
 import { useAuthSession } from './composables/useAuthSession';
 import { nowIso } from './utils/datetime';
+import { createUuid } from './utils/uuid';
 
 const auth = useAuthSession();
-const sessionId = crypto.randomUUID();
+const sessionId = createUuid();
 provide(captureContextKey, () => {
   const sentAt = nowIso();
   return { sessionId, userId: auth.currentUserId.value, sentAt, chatAt: sentAt };
@@ -39,11 +40,9 @@ const isHome = computed(() => route.path === '/');
 const hideFloatWindow = computed(() => route.path === '/');
 const keepAuthMounted = computed(() => !auth.isMock.value && route.meta.requiresApi !== false);
 
-watch(() => auth.currentUserId.value, (next, prev) => {
-  if (prev && next && next !== prev) {
-    resetCaptureForAccountSwitch();
-    assistantChat.resetAll();
-  }
+watch(() => auth.accountIdentity.value, () => {
+  resetCaptureForAccountSwitch();
+  assistantChat.resetAll();
 });
 
 watch(() => route.query.auth, (mode) => {
@@ -66,7 +65,7 @@ watch(() => auth.modalOpen.value, (open) => {
   </div>
   <div v-else class="app-shell" :class="{ 'is-home': isHome }">
     <AppNav v-if="!isHome" :active="activePath" />
-    <main class="app-main" :key="auth.currentUserId.value">
+    <main class="app-main" :key="auth.accountIdentity.value">
       <RouterView />
     </main>
     <AuthHarnessModal :keep-mounted="keepAuthMounted" :gate-mode="false" />
