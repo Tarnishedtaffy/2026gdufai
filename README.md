@@ -115,7 +115,7 @@ SMTP_TO=recipient@example.com
 | `AUDIT_INCOME_MIN_PERCENT` | `20` | 0–1000 | 收入异常最小跌幅（%） |
 | `AUDIT_NEW_CATEGORY_MIN_CENTS` | `5000` | 0–100000000 | 新增类别进入结果的最小金额（分） |
 
-响应里的 `thresholds` 会回显本次实际生效值，前端统计页「上月收支异常」卡片据此展示与复现。
+响应里的 `thresholds` 会回显本次实际生效值，前端统计页「月度收支异常」卡片据此展示与复现。
 
 #### 已有数据卷出现权限错误
 
