@@ -66,7 +66,6 @@ function clearSearch(): void {
   void fetchList(true);
 }
 const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
-
 watch(getAccessToken, () => { void loadCategories(); void fetchList(true); });
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') galaxyPaused.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -75,7 +74,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', onKeySlash); });
 </script>
-
 <template>
   <section class="page">
     <div class="toolbar">
@@ -142,6 +140,8 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
             <dl class="tx-details">
               <div><dt>账单类型</dt><dd>{{ ENTRY_LABELS[tx.entryType ?? 'normal'] }}</dd></div>
               <div><dt>录入方式</dt><dd>{{ SOURCE_LABELS[tx.sourceModality] ?? '—' }}</dd></div>
+              <div v-if="tx.rawText" class="raw-text"><dt>原始文本</dt>
+                <dd>{{ tx.rawText }}<span v-if="tx.rawTextTruncated" class="truncated-tag">（已截断）</span></dd></div>
               <div><dt>发生时间</dt><dd>{{ fmtDateTime(tx.occurredAt) }}</dd></div>
               <div v-if="tx.settledAt"><dt>结清时间</dt><dd>{{ fmtDateTime(tx.settledAt) }}</dd></div>
             </dl>
@@ -171,7 +171,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
 .filter[hidden] { display: none; }
 .field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--cosmos-slate); }
 .field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--color-input-bg); color: var(--cosmos-lunar); }
-.count-status, .time, .tx-details dt { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.count-status, .time, .tx-details dt, .truncated-tag { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
 .workspace { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .galaxy-pane { position: sticky; top: var(--space-4); min-width: 0; }
 .list { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -189,6 +189,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
 .tx-card[open] .chevron { transform: rotate(225deg); }
 .tx-details { margin: 0; padding: var(--space-3); border-top: var(--border-width) solid var(--color-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-3); }
 .tx-details dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+.tx-details .raw-text { grid-column: 1 / -1; } .raw-text dd { white-space: pre-wrap; }
 .cat-pill { padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); background-color: var(--cat-color, var(--color-cat-fallback)); color: var(--color-primary-contrast); font-weight: 600; }
 .neutral-badge { padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-pill); font-size: var(--text-xs); color: var(--color-text-muted); white-space: nowrap; }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-contrast); text-decoration: none; font-size: var(--text-sm); font-weight: 600; }
