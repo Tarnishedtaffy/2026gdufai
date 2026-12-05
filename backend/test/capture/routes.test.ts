@@ -42,6 +42,46 @@ function buildPcmWav(durationSeconds: number, sampleRate = 4000): Uint8Array {
   return buf;
 }
 
+function buildOggOpus(durationSeconds: number): Buffer {
+  const buildPage = (headerType: number, granule: bigint, sequence: number, packet: Buffer): Buffer => {
+    const lacing: number[] = [];
+    let remaining = packet.byteLength;
+    while (remaining >= 255) {
+      lacing.push(255);
+      remaining -= 255;
+    }
+    lacing.push(remaining);
+    const header = Buffer.alloc(27 + lacing.length);
+    header.write('OggS', 0, 'ascii');
+    header.writeUInt8(0, 4);
+    header.writeUInt8(headerType, 5);
+    header.writeBigUInt64LE(granule, 6);
+    header.writeUInt32LE(1, 14);
+    header.writeUInt32LE(sequence, 18);
+    header.writeUInt32LE(0, 22);
+    header.writeUInt8(lacing.length, 26);
+    lacing.forEach((value, index) => header.writeUInt8(value, 27 + index));
+    return Buffer.concat([header, packet]);
+  };
+
+  const preSkip = 312;
+  const opusHead = Buffer.alloc(19);
+  opusHead.write('OpusHead', 0, 'ascii');
+  opusHead.writeUInt8(1, 8);
+  opusHead.writeUInt8(1, 9);
+  opusHead.writeUInt16LE(preSkip, 10);
+  opusHead.writeUInt32LE(48_000, 12);
+  return Buffer.concat([
+    buildPage(0x02, 0n, 0, opusHead),
+    buildPage(
+      0x04,
+      BigInt(preSkip) + BigInt(Math.round(durationSeconds * 48_000)),
+      1,
+      Buffer.from([0xf8, 0xff, 0xfe])
+    )
+  ]);
+}
+
 function buildMultipartBody(
   boundary: string,
   parts: readonly {
@@ -798,6 +838,26 @@ describe('M1 第二阶段：/api/capture/uploads 与 /api/capture/extract HTTP �
     });
     expect(resTooLongAsr.statusCode).toBe(413);
     expect(resTooLongAsr.json()).toMatchObject({ error: { code: 'INVALID_UPLOAD' } });
+
+    // DeepSeek ASR 的 Ogg Opus 时长 > 120s 同样在本地拦截为 413。
+    const longOgg = buildMultipartBody('b-long-ogg', [
+      { name: 'file', filename: 'long.ogg', contentType: 'audio/ogg', bytes: buildOggOpus(121) }
+    ]);
+    const uploadedLongOgg = (
+      await dsHarness.app.inject({
+        method: 'POST',
+        url: '/api/capture/uploads',
+        headers: { 'content-type': longOgg.contentType },
+        payload: longOgg.payload
+      })
+    ).json() as { sourceRef: string };
+    const resTooLongOgg = await dsHarness.app.inject({
+      method: 'POST',
+      url: '/api/capture/extract',
+      payload: { mode: 'draft', modality: 'voice', sourceRef: uploadedLongOgg.sourceRef, sentAt: SENT_AT }
+    });
+    expect(resTooLongOgg.statusCode).toBe(413);
+    expect(resTooLongOgg.json()).toMatchObject({ error: { code: 'INVALID_UPLOAD' } });
 
     // 关键约束：extract 从不写库
     const rowCount = db.prepare('SELECT COUNT(*) AS count FROM transactions').get() as { count: number };

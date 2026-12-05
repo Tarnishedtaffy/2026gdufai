@@ -27,6 +27,61 @@ function buildPcmWav(durationSeconds: number, sampleRate = 4000): Uint8Array {
   return buf;
 }
 
+function buildOggPage(options: {
+  readonly headerType: number;
+  readonly granule: bigint;
+  readonly serial: number;
+  readonly sequence: number;
+  readonly packet: Uint8Array;
+}): Buffer {
+  const { headerType, granule, serial, sequence, packet } = options;
+  const lacing: number[] = [];
+  let remaining = packet.byteLength;
+  while (remaining >= 255) {
+    lacing.push(255);
+    remaining -= 255;
+  }
+  lacing.push(remaining);
+
+  const header = Buffer.alloc(27 + lacing.length);
+  header.write('OggS', 0, 'ascii');
+  header.writeUInt8(0, 4);
+  header.writeUInt8(headerType, 5);
+  header.writeBigUInt64LE(granule, 6);
+  header.writeUInt32LE(serial, 14);
+  header.writeUInt32LE(sequence, 18);
+  header.writeUInt32LE(0, 22);
+  header.writeUInt8(lacing.length, 26);
+  lacing.forEach((value, index) => header.writeUInt8(value, 27 + index));
+  return Buffer.concat([header, Buffer.from(packet)]);
+}
+
+function buildOggOpusStream(durationSeconds: number, serial = 1, preSkip = 312): Buffer {
+  const opusHead = Buffer.alloc(19);
+  opusHead.write('OpusHead', 0, 'ascii');
+  opusHead.writeUInt8(1, 8);
+  opusHead.writeUInt8(1, 9);
+  opusHead.writeUInt16LE(preSkip, 10);
+  opusHead.writeUInt32LE(48_000, 12);
+  opusHead.writeUInt16LE(0, 16);
+  opusHead.writeUInt8(0, 18);
+  const lastGranule = BigInt(preSkip) + BigInt(Math.round(durationSeconds * 48_000));
+  return Buffer.concat([
+    buildOggPage({ headerType: 0x02, granule: 0n, serial, sequence: 0, packet: opusHead }),
+    buildOggPage({
+      headerType: 0x04,
+      granule: lastGranule,
+      serial,
+      sequence: 1,
+      packet: Buffer.from([0xf8, 0xff, 0xfe])
+    })
+  ]);
+}
+
+function buildChainedOggOpus(durations: readonly number[]): Buffer {
+  return Buffer.concat(durations.map((duration, index) => buildOggOpusStream(duration, index + 1)));
+}
+
 describe('OpenAI 兼容与 DeepSeek 工具接口适配器', () => {
   it('loadAiConfig 支持默认值、OCR/ASR 回退、协议自动判别与独立覆盖', () => {
     const fallbackCfg = loadAiConfig({
@@ -409,6 +464,45 @@ describe('OpenAI 兼容与 DeepSeek 工具接口适配器', () => {
       filename: 'ok-10s.wav'
     });
     expect(validDurationWav).toBe('打车三十八块五');
+
+    // Ogg Opus 同样在本地预检 120 秒上限，并按 chained streams 汇总时长。
+    await expect(
+      provider.transcribeAudio({
+        audioBytes: buildOggOpusStream(121),
+        mimeType: 'audio/ogg',
+        filename: 'too-long.ogg'
+      })
+    ).rejects.toMatchObject({ code: 'UPLOAD_TOO_LARGE' });
+
+    const oggAtLimit = await provider.transcribeAudio({
+      audioBytes: buildOggOpusStream(120),
+      mimeType: 'audio/ogg',
+      filename: 'ok-120s.ogg'
+    });
+    expect(oggAtLimit).toBe('打车三十八块五');
+
+    const chainedAtLimit = await provider.transcribeAudio({
+      audioBytes: buildChainedOggOpus([60, 60]),
+      mimeType: 'audio/ogg',
+      filename: 'chained-120s.ogg'
+    });
+    expect(chainedAtLimit).toBe('打车三十八块五');
+
+    await expect(
+      provider.transcribeAudio({
+        audioBytes: buildChainedOggOpus([61, 61]),
+        mimeType: 'audio/ogg',
+        filename: 'chained-122s.ogg'
+      })
+    ).rejects.toMatchObject({ code: 'UPLOAD_TOO_LARGE' });
+
+    // 截断或非 Opus 容器无法可靠计算时长时不在本地误判，交给上游校验。
+    const truncatedOggResult = await provider.transcribeAudio({
+      audioBytes: buildOggOpusStream(121).subarray(0, 40),
+      mimeType: 'audio/ogg',
+      filename: 'truncated.ogg'
+    });
+    expect(truncatedOggResult).toBe('打车三十八块五');
 
     // 原型链键不会导致 DeepSeek OCR 上传文件名出现函数字符串。
     ocrMode = 'receipt';
