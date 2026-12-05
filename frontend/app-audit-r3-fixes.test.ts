@@ -292,7 +292,6 @@ it('ChatInlineDraftCard: 切换消息或草稿列表时自动回收旧 recordId 
 it('useAuthSession: Cookie 注销接口返回网络或 500 异常时拒绝切换令牌/直连并保留原 Cookie 会话', async () => {
   vi.stubEnv('VITE_USE_MOCK', 'false');
   resetAuthSessionForTest();
-  let categoriesCalls = 0;
   let failWithNetwork = false;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -305,10 +304,6 @@ it('useAuthSession: Cookie 注销接口返回网络或 500 异常时拒绝切换
     if (url.endsWith('/api/auth/logout')) {
       if (failWithNetwork) throw new TypeError('network down');
       return Response.json({ error: { code: 'INTERNAL_ERROR', message: '服务暂不可用' } }, { status: 500 });
-    }
-    if (url.endsWith('/api/categories')) {
-      categoriesCalls += 1;
-      return Response.json([]);
     }
     throw new Error(`unexpected fetch ${url}`);
   }));
@@ -331,7 +326,7 @@ it('useAuthSession: Cookie 注销接口返回网络或 500 异常时拒绝切换
   expect(auth.authMode.value).toBe('cookie');
   expect(auth.authenticated.value).toBe(true);
   expect(auth.user.value?.id).toBe('u_alice');
-  expect(categoriesCalls).toBe(0);
+  expect(getCategories).not.toHaveBeenCalled();
   resetAuthSessionForTest();
 });
 
