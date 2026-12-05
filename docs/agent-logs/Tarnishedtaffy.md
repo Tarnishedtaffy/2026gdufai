@@ -605,6 +605,24 @@
 - **人工审核**：待审核
 - **遗留问题**：`categoryIds` 上限是否需要在 #117 contract-change 中单独标注仍待 Z_Wen / mianyoubiaoqing 确认
 
+### LOG-Tarnishedtaffy-20261205-05
+
+- **时间**：2026-12-05 15:30（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 + 契约 / `feat/transactions-server-filters` / #118
+- **任务**：处理 `cd7f2ac` 复核指出的两处遗留——搜索框提示与实际匹配范围不一致、关键词命中数只统计当前已加载页
+- **关键提示词**：「把 placeholder 改为商户或备注」「命中数改用响应 summary.count，在 useTransactionsList 暴露 summary」
+- **代理做了什么**：
+  - `frontend/src/components/transactions/TransactionsQueryToolbar.vue`：placeholder 改为「搜索商户或备注（按 / 聚焦，↑↓ 切换星标）」，不再宣称支持分类/日期
+  - `frontend/src/components/transactions/tx-query-helpers.ts`：`useTransactionsList` 新增 `summary` ref，`fetchList` 在请求有效时写入 `res.summary`
+  - `frontend/src/views/TransactionsView.vue`：关键词非空时 `matched-count` 取 `summary.count`，无关键词仍用 `visibleItems.length`
+  - `docs/contracts/module2-interface-v1.md`：§5 v1.14 补充 §2.2 `GET /api/stats` 的 `categoryIds` 同样受去重后最多 50 个约束
+  - 测试：`app-transactions-galaxy.test.ts` mock 的 `summary.count` 随筛选结果更新；`app-transactions-pagination.test.ts` 新增「关键词命中数使用服务端 summary.count」用例
+- **决策**：关键词由服务端筛选，检索范围只覆盖商户/备注，placeholder 如实描述；命中总数以服务端筛选集为准，页面另以「已加载 N 笔」展示本地已取条数
+- **验证**：`pnpm --filter frontend typecheck` 通过；`pnpm --filter frontend test` 全绿（32 文件 176 项）
+- **人工审核**：待审核
+- **遗留问题**：无
+
 
 
 

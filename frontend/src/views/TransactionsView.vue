@@ -27,7 +27,7 @@ const openReceipts = reactive(new Set<string>());
 
 const {
   categories, loadCategories, selectedCategoryIds, selectedEntryType, keyword, timeFilter,
-  filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList,
+  filterOpen, filterSummary, items, summary, segmentItems, hasMore, loading, error, fetchList,
 } = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
 
 const selectCatModel = computed<number | null>({ get: () => selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null, set: (val) => { selectedCategoryIds.value = val === null ? [] : [val]; } });
@@ -112,7 +112,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
       <div class="list-pane">
         <TransactionsQueryToolbar
           ref="toolbarRef" :query="keyword" :quick-scope="quickScope" :sort-mode="sortMode"
-          :total-count="items.length" :matched-count="visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
+          :total-count="items.length" :matched-count="keyword.trim() ? summary.count : visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
           @update:query="keyword = $event" @update:quick-scope="quickScope = $event" @update:time-filter="updateTimeFilter"
           @toggle-sort="sortMode = nextSortMode(sortMode)" @toggle-category="toggleCategory" @clear-categories="clearCategories"
           @step="stepActive" @confirm-active="confirmActiveRow"

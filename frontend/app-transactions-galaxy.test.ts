@@ -42,7 +42,7 @@ const sampleItems: TransactionItem[] = [
 ];
 
 function listResponse(items: TransactionItem[]): TransactionListResponse {
-  return { ...base, items, page: { limit: 10, hasMore: false, nextCursor: null } };
+  return { ...base, items, summary: { ...base.summary, count: items.length }, page: { limit: 10, hasMore: false, nextCursor: null } };
 }
 
 async function settle(): Promise<void> {

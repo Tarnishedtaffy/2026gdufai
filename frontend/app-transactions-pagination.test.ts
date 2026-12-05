@@ -160,3 +160,26 @@ it('多选类别与关键词均透传服务端筛选参数', async () => {
     mounted.unmount();
   }
 });
+
+it('关键词命中数使用服务端 summary.count，而非当前页条数', async () => {
+  const items = Array.from({ length: 10 }, (_, index) => ({
+    ...base.items[0]!, id: `tx_page_${index}`, merchant: `关键词商户${index}`
+  }));
+  list.mockResolvedValue({
+    ...base, items,
+    summary: { count: 33, expenseCents: 0, incomeCents: 0 },
+    page: { limit: 10, hasMore: true, nextCursor: 'next-cursor' }
+  });
+  const mounted = mountUi(TransactionsView, {});
+  try {
+    await settle();
+    const search = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.type === 'search')!;
+    await dispatch(search, 'input', '关键词');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await settle();
+    expect(visibleText(mounted.root)).toContain('命中 33 笔');
+    expect(visibleText(mounted.root)).not.toContain('命中 10 笔');
+  } finally {
+    mounted.unmount();
+  }
+});

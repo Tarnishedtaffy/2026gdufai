@@ -1136,7 +1136,7 @@ POST /api/transactions/tx_xxx/void
    - v1.11：§2.13 新增 AI 助手多轮对话 `POST /api/assistant/chat`（Responses 协议 `/v1/responses`、`store: false` 与 6 个受控只读/草稿工具），§2.6 新增 `INVALID_ASSISTANT_INPUT`（#104）。
    - v1.12：§0.1 与 §2.14 新增 DSH 风格多用户账号密码认证与 SQLite `auth_sessions` 设备会话管理（`/api/auth/*`），§2.6 只增不删地新增 `INVALID_AUTH_INPUT`、`AUTH_USERNAME_TAKEN`、`AUTH_RATE_LIMITED`、`AUTH_REGISTRATION_DISABLED`、`AUTH_SESSION_NOT_FOUND`、`FORBIDDEN`，同时完整兼容既有 `APP_AUTH_TOKEN` Bearer 与 `DEMO_USER_ID`。
    - v1.13：新增 §2.15 月度收支异常审计 `GET /api/audit/monthly`——按类别 × 方向对比「审计月」与「最近 N 个有有效账单月份」的中位数，返回支出高于中位数、收入低于中位数与新增收入类别（含金额、差额、百分比）；同时新增 7 个 `AUDIT_*` 阈值环境变量（响应回显）。只增不删，不写 `anomaly_flag`（#108）。
-   - v1.14：§2.3 `GET /api/transactions` 新增可选参数 `categoryIds`（逗号分隔正整数，与 `categoryId` 互斥，去重后最多 50 个，超限返回 `422 INVALID_QUERY_PARAM` 且 `field: "categoryIds"`）与响应 `filter.categoryIds`；前端多选类别与关键词搜索改由服务端筛选，游标与 `summary` 口径不变（#117）。
+   - v1.14：§2.3 `GET /api/transactions` 新增可选参数 `categoryIds`（逗号分隔正整数，与 `categoryId` 互斥，去重后最多 50 个，超限返回 `422 INVALID_QUERY_PARAM` 且 `field: "categoryIds"`）与响应 `filter.categoryIds`；§2.2 `GET /api/stats` 的 `categoryIds` 同样受去重后最多 50 个约束；前端多选类别与关键词搜索改由服务端筛选，游标与 `summary` 口径不变（#117）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。
