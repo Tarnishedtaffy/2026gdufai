@@ -24,6 +24,10 @@ it('P2-1：统计页（/stats）隐藏全局 AI 悬浮触发球，避免遮挡�
     expect(allNodes(mounted.root).some(n => n.props.class === 'float-trigger')).toBe(false);
     expect(allNodes(mounted.root).some(n => n.props.id === 'assistant-float-dialog')).toBe(false);
 
+    await mounted.router.push('/stats/');
+    await nextTick();
+    expect(allNodes(mounted.root).some(n => n.props.class === 'float-trigger')).toBe(false);
+
     await mounted.router.push('/budget');
     await nextTick();
     expect(allNodes(mounted.root).some(n => n.props.class === 'float-trigger')).toBe(true);
@@ -79,6 +83,43 @@ it('P3-1：移动端打开抽屉时点击侧边栏折叠按钮触发关闭抽屉
     expect(onCloseMobile).not.toHaveBeenCalled();
   } finally {
     desktopMounted.unmount();
+  }
+});
+
+it('P3-1 补充：跨过 767px 后关闭移动抽屉并恢复桌面折叠', async () => {
+  let onChange: ((event: { matches: boolean }) => void) | undefined;
+  vi.stubGlobal('window', {
+    matchMedia: () => ({
+      matches: true,
+      addEventListener: (_event: string, listener: (event: { matches: boolean }) => void) => { onChange = listener; },
+      removeEventListener: vi.fn(),
+    }),
+  });
+  const onToggleCollapse = vi.fn();
+  const onCloseMobile = vi.fn();
+  const mounted = mountUi(ChatSidebar, {
+    collapsed: false,
+    mobileOpen: true,
+    motionPaused: false,
+    sessions: [{ id: 's1', title: '新对话', messages: [] }],
+    activeSessionId: 's1',
+    onToggleCollapse,
+    onCloseMobile,
+  });
+  try {
+    const btn = allNodes(mounted.root).find(n => n.props.class === 'side-icon-btn')!;
+    expect(btn.props['aria-label']).toBe('关闭侧边栏');
+
+    onChange?.({ matches: false });
+    await nextTick();
+    expect(onCloseMobile).toHaveBeenCalledTimes(1);
+    expect(btn.props['aria-label']).toBe('折叠侧边栏');
+
+    await dispatch(btn, 'click');
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
+    expect(onCloseMobile).toHaveBeenCalledTimes(1);
+  } finally {
+    mounted.unmount();
   }
 });
 
