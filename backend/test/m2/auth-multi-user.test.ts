@@ -536,7 +536,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
 
       const db = openDatabase(path);
       try {
-        expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);
+        expect(Number(db.pragma('user_version', { simple: true }))).toBe(5);
         const tx = db
           .prepare("SELECT idempotency_key FROM transactions WHERE id = 'tx_legacy'")
           .get() as { idempotency_key: string };
