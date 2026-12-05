@@ -152,7 +152,7 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
   return {
     filter: {
       categoryId: query.categoryId ?? null,
-      categoryIds: query.categoryIds?.length ? [...query.categoryIds] : null,
+      categoryIds: query.categoryIds?.length ? [...new Set(query.categoryIds)] : null,
       from: query.from ?? null,
       to: query.to ?? null,
       direction: query.direction ?? null,

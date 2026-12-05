@@ -586,6 +586,25 @@
 - **人工审核**：待审核
 - **遗留问题**：真实 AI Key 端到端验收、M4 通知投递未包含在本 PR
 
+### LOG-Tarnishedtaffy-20261205-04
+
+- **时间**：2026-12-05 14:40（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + M3 + 前端 / `feat/transactions-server-filters` / #118
+- **任务**：处理 PR #118 review 的 4 个非阻塞项：检索计数语义、`categoryIds` 上限、停用类别助手回归测试、清空检索防抖与 mock 回显去重
+- **关键提示词**：「关键词非空时改为只显示命中 N 笔」「parseCategoryIds 最多 50 个 id，超限 422」「验证停用类别不进提示词/get_categories，历史统计仍可查」「清空检索先取消 debounce」「mock db 的 categoryIds 回显补 Set 去重」
+- **代理做了什么**：
+  - `frontend/src/components/transactions/TransactionsQueryToolbar.vue`：关键词非空时只显示「命中 N 笔」，无关键词保留「命中 N / Y 笔」
+  - `frontend/src/views/TransactionsView.vue`：新增 `clearSearch`，清空时先取消关键词 debounce 并抑制 watch 的二次调度，一次请求同时清空关键词、快捷作用域与类别；压缩同文件无关行以维持静态门禁 ≤200 行
+  - `backend/src/modules/ledger/routes.ts`：`parseCategoryIds` 去重后超过 50 个返回 `422 INVALID_QUERY_PARAM`（`field: "categoryIds"`）
+  - `frontend/src/mock/db.ts`：`filter.categoryIds` 回显改为 `[...new Set(...)]`，与后端去重口径对齐
+  - `docs/contracts/module2-interface-v1.md`：§2.2/§2.3 补 `categoryIds` 去重后上限 50 与 422 语义，§5 v1.14 变更记录同步
+  - 测试：后端补 50/51 个 id 边界（含去重后计数）与助手停用类别回归（系统提示词、`get_categories`、历史 `query_stats`）；前端更新关键词计数断言并新增「清空检索仅一次请求」用例
+- **决策**：上限在共享的 `parseCategoryIds` 中实现，因此 `/api/stats` 同受约束，契约 §2.2 一并注明；停用类别只从助手上下文和 `get_categories` 排除，历史统计与账单查询仍按原类别 id 可查；清空检索用一次性抑制标志避免 watch 再次调度
+- **验证**：`node /root/.nvm/versions/node/v24.1.0/lib/node_modules/pnpm/dist/pnpm.cjs -r typecheck` 通过；`-r lint` 通过；`-r test` 全绿（backend 41 文件 421 项、frontend 32 文件 175 项）；`VITE_USE_MOCK=false` 前端构建成功（189 modules，307.94 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：`categoryIds` 上限是否需要在 #117 contract-change 中单独标注仍待 Z_Wen / mianyoubiaoqing 确认
+
 
 
 

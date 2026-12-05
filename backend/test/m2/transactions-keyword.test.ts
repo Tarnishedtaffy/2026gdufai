@@ -136,6 +136,23 @@ describe('GET /api/transactions v1.14 categoryIds 多选筛选', () => {
     expect(invalid.status).toBe(422);
     expect(invalid.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'categoryIds' } });
   });
+
+  it('去重后最多 50 个 id：50 个通过，51 个返回 422 且 field 为 categoryIds', async () => {
+    const ids50 = Array.from({ length: 50 }, (_, index) => index + 1);
+    const ok50 = await queryTx(`categoryIds=${ids50.join(',')}`);
+    expect(ok50.status).toBe(200);
+    expect(ok50.body.filter.categoryIds).toEqual(ids50);
+
+    const dedupeThenCap = await queryTx(`categoryIds=${[...ids50, 50].join(',')}`);
+    expect(dedupeThenCap.status).toBe(200);
+    expect(dedupeThenCap.body.filter.categoryIds).toEqual(ids50);
+
+    const ids51 = Array.from({ length: 51 }, (_, index) => index + 1);
+    const err51 = await queryTx(`categoryIds=${ids51.join(',')}`);
+    expect(err51.status).toBe(422);
+    expect(err51.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'categoryIds' } });
+    expect(err51.body.error.message).toContain('50');
+  });
 });
 
 describe('GET /api/transactions #96 v1.10 keyword 与 rawText', () => {

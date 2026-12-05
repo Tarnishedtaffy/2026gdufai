@@ -58,7 +58,8 @@ defineExpose({ focusInput: () => inputEl.value?.focus() });
         @compositionstart="composing = true" @compositionend="onCompEnd" @input="onInput" @keydown="onKeydown"
       />
       <span v-if="query.trim() || quickScope !== 'all' || selectedCatIds.length > 0" class="hits-meta">
-        命中 {{ matchedCount }} / {{ totalCount }} 笔
+        <template v-if="query.trim()">命中 {{ matchedCount }} 笔</template>
+        <template v-else>命中 {{ matchedCount }} / {{ totalCount }} 笔</template>
       </span>
     </div>
 

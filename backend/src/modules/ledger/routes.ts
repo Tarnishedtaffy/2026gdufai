@@ -71,6 +71,8 @@ function parseOrder(value: string | undefined): StatsOrder {
   return invalid('order 必须是 asc / desc');
 }
 
+const MAX_CATEGORY_IDS = 50;
+
 function parseCategoryIds(value: string | undefined): number[] | undefined {
   if (value === undefined || value === '') {
     return undefined;
@@ -79,7 +81,11 @@ function parseCategoryIds(value: string | undefined): number[] | undefined {
   if (parts.some((item) => !Number.isInteger(item) || item <= 0)) {
     return invalid('categoryIds 必须是逗号分隔的正整数', 'categoryIds');
   }
-  return [...new Set(parts)];
+  const unique = [...new Set(parts)];
+  if (unique.length > MAX_CATEGORY_IDS) {
+    return invalid(`categoryIds 去重后最多 ${MAX_CATEGORY_IDS} 个 id`, 'categoryIds');
+  }
+  return unique;
 }
 
 interface LedgerRoutesOptions {

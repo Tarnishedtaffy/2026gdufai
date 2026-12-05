@@ -87,7 +87,8 @@ describe('P3 账单仙女座星图与查询联动', () => {
 
       await dispatch(searchInput, 'input', '星尘咖啡');
       await new Promise(resolve => setTimeout(resolve, 300));
-      expect(visibleText(mounted.root)).toContain('命中 1 / 1 笔');
+      expect(visibleText(mounted.root)).toContain('命中 1 笔');
+      expect(visibleText(mounted.root)).not.toContain('命中 1 / 1 笔');
       expect(visibleText(mounted.root)).toContain('星尘咖啡');
       expect(visibleText(mounted.root)).not.toContain('兼职报酬');
 
@@ -114,6 +115,31 @@ describe('P3 账单仙女座星图与查询联动', () => {
         .filter(n => n.kind === 'details')
         .map(d => visibleText(d));
       expect(merchants[0]).toContain('助学贷款');
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  it('1b. 清空检索同时清除关键词与类别时取消防抖，仅发起一次请求', async () => {
+    const mounted = mountUi(TransactionsView, {});
+    try {
+      await settle();
+      const categoryBtn = allNodes(mounted.root)
+        .find(n => n.kind === 'button' && visibleText(n).includes('餐饮'))!;
+      await dispatch(categoryBtn, 'click');
+      await new Promise(resolve => setTimeout(resolve, 300));
+
+      const searchInput = allNodes(mounted.root).find(n => n.kind === 'input' && n.props.type === 'search')!;
+      await dispatch(searchInput, 'input', '不存在的商户');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(visibleText(mounted.root)).toContain('当前检索条件下没有匹配账单');
+
+      const before = vi.mocked(listTransactions).mock.calls.length;
+      const clearBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '清空检索')!;
+      await dispatch(clearBtn, 'click');
+      await new Promise(resolve => setTimeout(resolve, 400));
+      expect(vi.mocked(listTransactions).mock.calls.length - before).toBe(1);
+      expect(visibleText(mounted.root)).toContain('兼职报酬');
     } finally {
       mounted.unmount();
     }

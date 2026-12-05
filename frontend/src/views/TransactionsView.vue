@@ -12,10 +12,7 @@ import TransactionEditDialog from '../components/transactions/TransactionEditDia
 import TransactionsGalaxyStage from '../components/transactions/TransactionsGalaxyStage.vue';
 import TransactionsQueryToolbar, { type QuickScope } from '../components/transactions/TransactionsQueryToolbar.vue';
 import type { TransactionItem } from '../types/contract';
-import {
-  buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent,
-  nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState,
-} from '../components/transactions/tx-query-helpers';
+import { buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent, nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState } from '../components/transactions/tx-query-helpers';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const router = inject(routerKey, null);
@@ -33,10 +30,7 @@ const {
   filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList,
 } = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
 
-const selectCatModel = computed({
-  get: () => (selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null),
-  set: (val: number | null) => { selectedCategoryIds.value = val === null ? [] : [val]; },
-});
+const selectCatModel = computed<number | null>({ get: () => selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null, set: (val) => { selectedCategoryIds.value = val === null ? [] : [val]; } });
 const visibleItems = computed(() => filterAndSortTransactions(items.value, '', quickScope.value, sortMode.value, selectedCategoryIds.value));
 const matchedIds = computed(() => (keyword.value.trim() || quickScope.value !== 'all' || selectedCategoryIds.value.length > 0) ? visibleItems.value.map(t => t.id) : null);
 const categorySegments = computed(() => buildCategorySegments(categories.value, segmentItems.value));
@@ -54,17 +48,23 @@ function toggleCategory(id: number): void {
   selectedCategoryIds.value = idx >= 0 ? selectedCategoryIds.value.filter(c => c !== id) : [...selectedCategoryIds.value, id];
   void fetchList(true);
 }
-function clearCategories(): void {
-  if (selectedCategoryIds.value.length === 0) return;
-  selectedCategoryIds.value = [];
-  void fetchList(true);
-}
+function clearCategories(): void { if (selectedCategoryIds.value.length === 0) return; selectedCategoryIds.value = []; void fetchList(true); }
 function updateTimeFilter(next: TimeFilterState): void { timeFilter.value = next; void fetchList(true); }
 let keywordTimer: ReturnType<typeof setTimeout> | null = null;
+let suppressKeywordFetch = false;
 watch(keyword, () => {
+  if (suppressKeywordFetch) { suppressKeywordFetch = false; return; }
   if (keywordTimer) clearTimeout(keywordTimer);
   keywordTimer = setTimeout(() => { keywordTimer = null; void fetchList(true); }, 250);
 });
+function clearSearch(): void {
+  if (keywordTimer) { clearTimeout(keywordTimer); keywordTimer = null; }
+  if (keyword.value !== '') suppressKeywordFetch = true;
+  keyword.value = '';
+  quickScope.value = 'all';
+  selectedCategoryIds.value = [];
+  void fetchList(true);
+}
 const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
 
 watch(getAccessToken, () => { void loadCategories(); void fetchList(true); });
@@ -119,7 +119,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
         />
         <div v-if="visibleItems.length === 0" class="empty-search">
           <span>当前检索条件下没有匹配账单。</span>
-          <button type="button" class="btn" @click="keyword = ''; quickScope = 'all'; clearCategories()">清空检索</button>
+          <button type="button" class="btn" @click="clearSearch">清空检索</button>
         </div>
         <div v-else class="list">
           <details v-for="tx in visibleItems" :key="tx.id" :data-tx-id="tx.id" :open="focusedId === tx.id ? true : undefined"
