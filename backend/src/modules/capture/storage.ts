@@ -207,8 +207,9 @@ export interface SaveCaptureUploadInput {
 
 /**
  * 校验并持久化上传的语音或图片文件到受控目录，返回相对路径 `sourceRef`。
- * 缺失 MIME 时按 `fileName` 扩展名兜底；逐级检查父目录并禁用符号链接跟随，
- * 不返回宿主机绝对路径，也不接收内联 base64 字符串。
+ * 缺失或通用 MIME（`application/octet-stream` / `text/plain`）时按 `fileName`
+ * 扩展名兜底；逐级检查父目录并禁用符号链接跟随，不返回宿主机绝对路径，
+ * 也不接收内联 base64 字符串。
  */
 export async function saveCaptureUpload(input: SaveCaptureUploadInput): Promise<UploadSaveOutcome> {
   if (input.bytes.byteLength === 0) {
