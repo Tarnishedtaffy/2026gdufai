@@ -2,6 +2,8 @@ import type { CaptureDraft } from '@gduf/capture-flow';
 import { deviceDateKey, deviceNowIso, recent7Keys } from './datetime';
 
 const QUERY_STOP_RE = /[？?]|多少|几笔|哪类|怎么|为何|为什么|预算|统计|分析|查一下|看看|帮我查/;
+const REPAYMENT_OR_OUTFLOW_RE = /还贷|还款|还借款|还本金|偿还|利息|手续费|借出|借给/;
+const LOAN_INFLOW_KW_RE = /贷款|网贷|放款|下款|借款|借入|借到|借钱/;
 const INCOME_KW_RE = /工资|报销|兼职|收到|入账|奖金|收入|津贴|补贴|发薪|收款|转入/;
 const EXPENSE_KW_RE = /花|买|吃|喝|打车|地铁|公交|外卖|点餐|付|交|租|充|早饭|早餐|午饭|午餐|晚饭|晚餐|夜宵|咖啡|奶茶|超市/;
 const AMOUNT_RE = /(?:[¥￥]\s*|花了|用了|付了|消费|支出|收入|收到|入账|共)?(\d+(?:\.\d{1,2})?)\s*(?:元|块|人民币|RMB)?/i;
@@ -57,7 +59,8 @@ export function parseLocalCaptureText(rawText: string, anchorDate = deviceDateKe
   }
 
   let direction: CaptureDraft['direction'] = null;
-  if (INCOME_KW_RE.test(text)) direction = 'income';
+  if (REPAYMENT_OR_OUTFLOW_RE.test(text)) direction = 'expense';
+  else if (LOAN_INFLOW_KW_RE.test(text) || INCOME_KW_RE.test(text)) direction = 'income';
   else if (EXPENSE_KW_RE.test(text) || amount !== null) direction = 'expense';
 
   const occurredAt = parseRelativeTime(text, anchorDate);

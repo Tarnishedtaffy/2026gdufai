@@ -118,6 +118,12 @@ it('账单明细：统一美化“未知账号”/空商户，多选分类不消
 it('智能记账：输入“中午吃饭花了 20 块”自动解析，5 字段全可编，且支持退回草稿重新编辑', async () => {
   const parsed = parseLocalCaptureText('中午吃饭花了 20 块', '2026-11-16');
   expect(parsed).toMatchObject({ amount: 20, direction: 'expense', occurredAt: '2026-11-16T12:00:00+08:00' });
+  expect(parseLocalCaptureText('在某平台贷款200元', '2026-11-16')).toMatchObject({ amount: 200, direction: 'income' });
+  expect(parseLocalCaptureText('网贷200元', '2026-11-16')).toMatchObject({ amount: 200, direction: 'income' });
+  expect(parseLocalCaptureText('向朋友借款500元', '2026-11-16')).toMatchObject({ amount: 500, direction: 'income' });
+  expect(parseLocalCaptureText('还贷款200元', '2026-11-16')).toMatchObject({ amount: 200, direction: 'expense' });
+  expect(parseLocalCaptureText('贷款利息50元', '2026-11-16')).toMatchObject({ amount: 50, direction: 'expense' });
+  expect(parseLocalCaptureText('借给朋友100元', '2026-11-16')).toMatchObject({ amount: 100, direction: 'expense' });
 
   vi.stubEnv('VITE_USE_MOCK', 'true');
   const ui = mountUi(CaptureView, {});

@@ -164,4 +164,58 @@ describe('M1 确认界面流程适配', () => {
     expect(flow.prepare([draft])).toBe(true);
     expect(flow.snapshot.value.records[0]!.record.idempotencyKey).not.toBe(oldKey);
   });
+
+  it('方向冲突改收入重发后返回 kind=liability 正常完成（含 duplicate），不误判 retry', async () => {
+    let calls = 0;
+    const client = vi.fn(async (batch: ImportBatch) => {
+      calls += 1;
+      const rec = batch.records[0]!;
+      if (calls === 1) {
+        return {
+          batchId: batch.batchId,
+          results: [{
+            recordId: rec.recordId, status: 'pending_followup', transactionId: null,
+            direction: 'expense', occurredAt: rec.occurredAt,
+            category: { id: 12, name: '贷款', kind: 'liability' }, confidence: 0.9,
+            feedback: [{ field: 'direction', code: 'CATEGORY_KIND_MISMATCH', severity: 'blocking' }],
+          }],
+        };
+      }
+      return {
+        batchId: batch.batchId,
+        results: [{
+          recordId: rec.recordId, status: calls === 2 ? 'confirmed' : 'duplicate',
+          transactionId: 'tx_loan_1', direction: 'income', occurredAt: rec.occurredAt,
+          category: { id: 12, name: '贷款', kind: 'liability' }, confidence: 0.9, feedback: [],
+        }],
+      };
+    });
+    const flow = setup(client, false);
+    flow.setContextProvider(() => ({ sessionId: 's_loan', userId: 'u_001', sentAt, chatAt: sentAt }));
+    flow.prepare([{ ...draft, rawText: '在某平台贷款200元', amount: 200, merchant: '某平台', direction: 'expense' }]);
+
+    await flow.confirm();
+    expect(flow.snapshot.value.phase).toBe('pending_followup');
+    const recId = flow.snapshot.value.records[0]!.record.recordId;
+    expect(flow.update(recId, { direction: 'income' })).toBe(true);
+
+    await flow.confirm();
+    expect(flow.snapshot.value.phase).toBe('complete');
+    expect(flow.snapshot.value.error).toBeNull();
+    expect(flow.snapshot.value.records[0]!.result).toMatchObject({
+      status: 'confirmed',
+      direction: 'income',
+      category: { id: 12, name: '贷款', kind: 'liability' },
+    });
+
+    const dupFlow = setup(client, false);
+    dupFlow.setContextProvider(() => ({ sessionId: 's_loan_dup', userId: 'u_001', sentAt, chatAt: sentAt }));
+    dupFlow.prepare([{ ...draft, rawText: '在某平台贷款200元', amount: 200, merchant: '某平台', direction: 'income' }]);
+    await dupFlow.confirm();
+    expect(dupFlow.snapshot.value.phase).toBe('complete');
+    expect(dupFlow.snapshot.value.records[0]!.result).toMatchObject({
+      status: 'duplicate',
+      category: { id: 12, name: '贷款', kind: 'liability' },
+    });
+  });
 });

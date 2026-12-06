@@ -5,6 +5,7 @@ import { nextTick } from 'vue';
 import { getCategories, listTransactions } from './src/api/index';
 import { getMonthlyAudit } from './src/api/audit';
 import { mockMonthlyAudit } from './src/mock/audit';
+import { MOCK_CATEGORIES } from './src/mock/data';
 import CaptureConfirmDialogs from './src/components/capture/CaptureConfirmDialogs.vue';
 import TransactionEditDialog from './src/components/transactions/TransactionEditDialog.vue';
 import StatsAuditCard from './src/components/StatsAuditCard.vue';
@@ -155,6 +156,46 @@ it('StatsAuditCard 客户端拦截当前自然月且不触发 422 请求', async
     await dispatch(monthInput, 'change', '2026-12');
     expect(getMonthlyAudit).toHaveBeenCalledTimes(1);
     expect(visibleText(mounted.root)).toContain('只能审计已结束的自然月（最晚 2026-11）');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('TransactionEditDialog 展示负债类别分组且仅在真实切换收支方向时提示', async () => {
+  const mounted = mountUi(TransactionEditDialog, {
+    open: true,
+    categories: [...MOCK_CATEGORIES],
+    transaction: {
+      id: 'tx_loan_edit_1',
+      direction: 'income',
+      amountCents: 20000,
+      merchant: '某网贷平台',
+      rawText: '在某网贷平台贷款200元',
+      occurredAt: '2026-12-06T12:00:00+08:00',
+      occurredDate: '2026-12-06',
+      category: { id: 12, name: '贷款', color: '#0EA5E9', icon: 'bank' },
+      categoryConfidence: 0.9,
+      sourceModality: 'text',
+      sourceRef: null,
+      status: 'confirmed',
+      anomalyFlag: false,
+      entryType: 'loan',
+    },
+  });
+  try {
+    await settle();
+    const optgroups = allNodes(mounted.root).filter(n => n.kind === 'optgroup');
+    expect(optgroups.some(g => g.props.label === '负债类别')).toBe(true);
+    const catSelect = findNode(mounted.root, 'tx-edit-category');
+    expect(visibleText(catSelect)).toContain('贷款');
+    expect(visibleText(catSelect)).toContain('借款');
+    expect(visibleText(catSelect)).toContain('本金还款');
+    expect(visibleText(mounted.root)).not.toContain('保存将同步更新收支方向');
+
+    for (const opt of catSelect.options) opt.selected = opt.value === 1;
+    await dispatch(catSelect, 'change');
+    await settle();
+    expect(visibleText(mounted.root)).toContain('切换至支出类别后，保存将同步更新收支方向');
   } finally {
     mounted.unmount();
   }
