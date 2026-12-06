@@ -30,7 +30,7 @@ function migrationVersion(file: string): number {
  * 这类迁移在文件首行声明 `-- @no-transaction`，由本函数在事务外执行；
  * `foreign_key_check` 在提交前执行，发现违规即回滚，不会写入版本号。
  */
-function applyOutsideTransaction(db: Db, sql: string, version: number): void {
+export function applyOutsideTransaction(db: Db, sql: string, version: number): void {
   db.pragma('foreign_keys = OFF');
   db.exec('BEGIN');
   try {

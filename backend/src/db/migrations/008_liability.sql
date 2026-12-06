@@ -93,18 +93,12 @@ CREATE INDEX idx_tx_user_entry_date ON transactions (user_id, entry_type, occurr
 CREATE INDEX idx_tx_matched_entry
   ON transactions (matched_transaction_id, entry_type, status);
 
--- 3) 若 16/17 已被自定义类别占用，先整体挪到 MAX(id)+n，再插入预设。
-CREATE TEMP TABLE _liability_preset AS
-SELECT CASE key
-         WHEN 'borrowing' THEN 16
-         WHEN 'repayment' THEN 17
-       END AS id,
-       key
-  FROM (SELECT 'borrowing' AS key UNION ALL SELECT 'repayment');
-
+-- 3) 若 16/17 已被自定义类别占用，先整体挪到 MAX(id,17)+n（至少 18），再插入预设。
+-- 基准至少取 17，保证挪动后的 id 落在 18 起，不会与本次要插入的 16/17 预设撞车
+-- （否则 ON CONFLICT DO NOTHING 会跳过预设，还款被静默归进用户自定义类别）。
 CREATE TEMP TABLE _liability_reassign AS
 SELECT c.id AS old_id,
-       (SELECT COALESCE(MAX(id), 17) FROM categories) +
+       MAX(COALESCE((SELECT MAX(id) FROM categories), 17), 17) +
        ROW_NUMBER() OVER (ORDER BY c.id) AS new_id
   FROM categories c
  WHERE c.id IN (16, 17) AND c.is_preset = 0;
@@ -129,7 +123,8 @@ DROP TABLE _liability_reassign;
 
 -- 4) 预设：贷款（12）改为负债；新增借款（16，资金流入）与本金还款（17，资金流出）。
 UPDATE categories
-   SET kind = 'liability', direction = 'income', liability_type = 'loan'
+   SET kind = 'liability', direction = 'income', liability_type = 'loan',
+       keywords = '["贷款","放款","下款"]'
  WHERE id = 12 AND is_preset = 1;
 
 INSERT INTO categories

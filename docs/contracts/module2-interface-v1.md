@@ -367,7 +367,7 @@
 - `kind`（v1.17）：`expense` / `income` / `liability`；`liability` 表示贷款、借款、本金还款等**负债类**类别。
 - `direction`（v1.17）：该类别账单的现金流方向（`expense` / `income`）；非负债类别必须与 `kind` 一致，负债类别为 `income`（贷款/借款到账）或 `expense`（本金还款）。
 - `liabilityType`（v1.17）：仅负债类别有值，`loan`（贷款）或 `borrowing`（借款）；本金还款等非到账类为 `null`。
-- 创建/更新类别时（§2.7），`kind='liability'` 必须显式传 `direction`，可传 `liabilityType`；`kind` 为 `expense`/`income` 时 `direction` 必须等于 `kind`；违反返回 `422 INVALID_BATCH`（`field: "direction"` / `field: "liabilityType"`）。
+- 创建/更新类别时（§2.7），`kind='liability'` 必须显式传 `direction`，可传 `liabilityType`；`kind` 为 `expense`/`income` 时 `direction` 必须等于 `kind`；违反返回 `422 INVALID_QUERY_PARAM`（`field: "direction"` / `field: "liabilityType"`）。
 
 ### 2.5 预算状态 `GET /api/budgets?month=2026-11`（模块 4 提供）
 

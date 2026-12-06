@@ -263,7 +263,7 @@ describe('负债类别与当前负债余额', () => {
             merchant: '借款',
             occurredAt: '2026-12-01T09:00:00+08:00',
             chatAt: null,
-            rawText: '向朋友借款 500',
+            rawText: '借款 500',
             modality: 'text',
             sourceRef: null,
             confidence: 0.9,
