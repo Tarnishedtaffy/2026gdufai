@@ -149,8 +149,8 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
   try {
     const captureModeBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '识别记账');
     const queryModeBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '查账对话');
-    expect(captureModeBtn).toBeDefined();
-    expect(queryModeBtn).toBeDefined();
+    expect(captureModeBtn).toBeUndefined();
+    expect(queryModeBtn).toBeUndefined();
 
     const input = findNode(mounted.root, 'home-assistant-input');
     const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
