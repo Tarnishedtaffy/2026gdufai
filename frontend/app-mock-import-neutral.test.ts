@@ -92,12 +92,30 @@ describe('mock 导入的中性/负债归类', () => {
 
   it('借出资金按普通支出处理，不记成贷款到账', async () => {
     const item = await importOne('贷款给朋友 500 元');
+    expect(item.status).toBe('confirmed');
     expect(item.direction).toBe('expense');
     expect(item.category?.name).not.toBe('贷款');
     expect(item.category?.name).not.toBe('借款');
 
     const all = mockListTransactions({ entryType: 'all', limit: 50 });
-    expect(all.items.find((tx) => tx.id === item.transactionId)?.entryType ?? 'normal').toBe('normal');
+    expect(all.items.find((tx) => tx.id === item.transactionId)).toMatchObject({ entryType: 'normal' });
+
+    const explicitIncome = await importOne('借给朋友 500 元', { direction: 'income' });
+    expect(explicitIncome.direction).toBe('expense');
+  });
+
+  it('借款利息收入按普通收入处理，不误判为贷款利息支出', async () => {
+    for (const text of ['借款利息收入 50 元', '收到借款利息 50 元']) {
+      const item = await importOne(text);
+      expect(item.status).toBe('confirmed');
+      expect(item.direction).toBe('income');
+      expect(item.category?.name).not.toBe('贷款利息');
+      const all = mockListTransactions({ entryType: 'all', limit: 50 });
+      expect(all.items.find((tx) => tx.id === item.transactionId)).toMatchObject({
+        entryType: 'normal',
+        direction: 'income'
+      });
+    }
   });
 
   it('裸手续费不误判为贷款利息', async () => {

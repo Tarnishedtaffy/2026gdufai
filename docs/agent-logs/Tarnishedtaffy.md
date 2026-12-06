@@ -1186,3 +1186,20 @@
 - **验证**：#163 分支 `pnpm -r typecheck` / `lint` / `test` 全绿（backend 46 文件 462 项、frontend 38 文件 213 项）；#164 分支 `pnpm -r typecheck` / `lint` 与 `pnpm --filter frontend test` 全绿（frontend 39 文件 215 项）
 - **人工审核**：#165 已请求 @mianyoubiaoqing，#166 已请求 @ONFAIL；均未合并
 - **遗留问题**：#165 / #166 需至少一位其他协作者 review 后再合并；若先合并其中一条，另一条需按日志条目顺序复核
+
+### LOG-Tarnishedtaffy-20261206-37
+
+- **时间**：2026-12-06 22:35（+08:00）
+- **工具/模型**：TraeCode / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 / 前端 Mock / `fix/m2-fe-review-followups` / 待建
+- **任务**：合并 PR #180 后，处理审查报告中的 4 条 minor，并收口 #178 / #179
+- **关键提示词**：「合并 然后开始解决issue」「不要部署服务器，不要自行合并」
+- **代理做了什么**：
+  - `frontend/src/mock/import.ts`：新增 `LOAN_INTEREST_INCOME` 优先识别；利息收入与借出方向改为原文优先、再回退调用方 `direction`；压到 199 行满足单文件 ≤200 行硬约束
+  - `frontend/app-mock-import-neutral.test.ts`：补“借款利息收入/收到借款利息”收入用例、显式 `direction=income` 的借出入例；修正 `entryType` 空值合并导致的弱断言
+  - `backend/test/m2/categories-crud.test.ts`：全站迁移用例改为迁移前为 `u_other` 插入 source 的 budget/rule，断言 `movedBudgets/movedRules` 及迁移后引用
+  - `#178` 剩余非阻塞项拆出 #182 后关闭；`#179` 已按确认口径关闭
+- **决策**：Mock 的利息收入/借出方向以后端 `normalizeLoanDirection` 为准，优先于调用方传入的 `direction`；M3 与 Standards/UI 剩余项交 #182 跟踪，不在本 PR 越界修改
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint`（0 error，4 条既有 warning）、`pnpm -r test`（backend 50 文件 / 489 项、frontend 45 文件 / 241 项）全部通过
+- **人工审核**：待 PR review；不自行合并
+- **遗留问题**：`#182` 的 M3 / Standards / UI 项待对应负责人处理；`repayment-void.test.ts` 仍有 4 条未使用变量 warning

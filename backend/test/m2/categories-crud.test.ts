@@ -187,23 +187,35 @@ describe('类别 reassign', () => {
       'INSERT OR IGNORE INTO users (id, nickname, created_at) VALUES (?, ?, ?)'
     ).run('u_other', 'u_other', '2026-11-01T00:00:00+08:00');
     const otherTx = insertTransaction(sourceId, 'confirmed', 'u_other');
+    db.prepare(
+      `INSERT INTO budgets (user_id, month, scope, category_id, amount_cents, alert_thresholds, created_at, updated_at)
+       VALUES ('u_other', '2026-11', 'category', ?, 50000, '[80,100]', '2026-11-01T00:00:00+08:00', '2026-11-01T00:00:00+08:00')`
+    ).run(sourceId);
+    db.prepare(
+      'INSERT INTO user_category_rules (user_id, pattern, category_id, hit_count, last_used_at) VALUES (?, ?, ?, 1, ?)'
+    ).run('u_other', '某商户', sourceId, '2026-11-14T12:00:00+08:00');
 
     const result = await request('POST', `/api/categories/${sourceId}/reassign`, { targetCategoryId: targetId });
     expect(result.status).toBe(200);
-    expect(result.body).toMatchObject({ targetCategoryId: targetId, movedTransactions: 1 });
+    expect(result.body).toMatchObject({
+      targetCategoryId: targetId,
+      movedTransactions: 1,
+      movedBudgets: 1,
+      movedRules: 1
+    });
 
     const moved = db
       .prepare('SELECT category_id FROM transactions WHERE id = ?')
       .get(otherTx) as { category_id: number };
     expect(moved.category_id).toBe(targetId);
-
-    db.prepare(
-      `INSERT INTO budgets (user_id, month, scope, category_id, amount_cents, alert_thresholds, created_at, updated_at)
-       VALUES ('u_other', '2026-11', 'category', ?, 50000, '[80,100]', '2026-11-01T00:00:00+08:00', '2026-11-01T00:00:00+08:00')`
-    ).run(targetId);
-    db.prepare(
-      'INSERT INTO user_category_rules (user_id, pattern, category_id, hit_count, last_used_at) VALUES (?, ?, ?, 1, ?)'
-    ).run('u_other', '某商户', targetId, '2026-11-14T12:00:00+08:00');
+    const movedBudget = db
+      .prepare("SELECT category_id FROM budgets WHERE user_id = 'u_other'")
+      .get() as { category_id: number };
+    expect(movedBudget.category_id).toBe(targetId);
+    const movedRule = db
+      .prepare("SELECT category_id FROM user_category_rules WHERE user_id = 'u_other'")
+      .get() as { category_id: number };
+    expect(movedRule.category_id).toBe(targetId);
 
     const removed = await request('DELETE', `/api/categories/${sourceId}`);
     expect(removed.status).toBe(204);
