@@ -23,7 +23,7 @@ onMounted(() => {
   }
 });
 
-const onSend = (preset?: string) => { void chat.send(preset); };
+const onSend = (preset?: string) => { void chat.sendQuery(preset); }; // 首页固定走查账，避免悬浮窗共享的 capture 模式影响首页
 const onSendAttachment = (file: File, caption: string) => { void chat.sendAttachment(file, caption); };
 </script>
 
