@@ -307,3 +307,20 @@
 - **人工审核**：待审核
 - **遗留问题**：待推送并创建 PR；#82/#83 本轮不动，等用户确认后处理
 
+### LOG-Tarnishedtaffy-20261206-01
+
+- **时间**：2026-12-06 15:25（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2（负债类别 v1.17）/ `feat/m2-liability` / #167
+- **任务**：复审 #167 的修复提交 `c6609db1`，核对上一轮 1×P0 / 3×P1 / 1×P2 是否真正修复
+- **关键提示词**：「审议一下这个」「审议要提交review 写进共同记忆里」
+- **代理做了什么**：
+  - 对 `c6609db1` 的 8 个改动文件逐项核对，并在 #167 提交 COMMENTED review（commit `c6609db1`）
+  - 结论：P0 正常路径、外键检查前移、类别组合校验与预设保护、契约 §2.7/§3 均通过；`INVALID_BATCH` 错误码等小问题仍在
+  - 阻断项 1（P1）：008 迁移的 `MAX(id)+ROW_NUMBER()` 顺延在自定义类别占 14/15/16 时会把 16 挪到 17，`ON CONFLICT DO NOTHING` 跳过「本金还款」预设，`repayment` 被静默归入自定义类别；已用 sqlite 复现
+  - 阻断项 2（P1）：「借款→16」只改种子，升级库类别 12 关键词未更新，`INSERT OR IGNORE` 不会覆盖；新增测试的 `rawText` 含「向朋友借」，无法证明关键词移除生效
+- **决策**：review 以 COMMENT 提交而非 request changes（PR 仍为 draft，延续上一轮 COMMENTED）；SUMMARY 仅在合并后按 Reviewer 汇总流程追加，本次不写；未改任何代码
+- **验证**：`gh api .../pulls/167/reviews` 确认最新 review 为 COMMENTED / `c6609db1`；基于 commit patch 与完整源码静态审查；python sqlite 复现迁移 id 顺延撞车；未独立运行 typecheck/lint/test，也未在真实老库上执行 008
+- **人工审核**：待审核
+- **遗留问题**：#167 待作者修复两条 P1（迁移顺延基准从 18 起、升级时覆盖类别 12 关键词）并补有效迁移/分类测试；本轮日志是否提交待确认
+
