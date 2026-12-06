@@ -40,6 +40,8 @@ describe('M1 对 M2 回执的边界处理', () => {
     ['缺账单标识', batch => response(batch, [{ transactionId: null }])],
     ['非法反馈', batch => response(batch, [{ feedback: [{ field: 'amount', code: 'MISSING_AMOUNT',
       severity: 'other' as 'blocking' }] }])],
+    ['非法类别类型', batch => response(batch, [{ category: { id: 12, name: '贷款',
+      kind: 'other' as 'liability' } }])],
   ];
 
   it.each(invalidResponses)('%s 响应不部分应用，保留原批次安全重试', async (_name, badResponse) => {
@@ -119,5 +121,23 @@ describe('M1 对 M2 回执的边界处理', () => {
       '已按类别记为收入。', '请检查 这笔记录（toString）。',
     ]);
     expect(snapshot.records[1]!.messages).toEqual([]);
+  });
+
+  it('v1.17 负债类别（kind=liability）回执通过校验且重复提交不进入 retry 死循环', async () => {
+    const session = createCaptureSession({
+      newId: idGenerator(),
+      importBatch: async batch => response(batch, [
+        { direction: 'income', category: { id: 12, name: '贷款', kind: 'liability' } },
+        { status: 'duplicate', direction: 'expense', category: { id: 17, name: '本金还款', kind: 'liability' },
+          feedback: [{ field: null, code: 'DUPLICATE_RECORD', severity: 'warning' }] },
+      ]),
+    });
+    session.prepare(context, [draft({ rawText: '网贷下款 200 元', direction: 'income', amount: 200 }),
+      draft({ rawText: '还贷款本金 200 元', direction: 'expense', amount: 200 })]);
+    const snapshot = await session.submit();
+    expect(snapshot.phase).toBe('complete');
+    expect(snapshot.error).toBeNull();
+    expect(snapshot.records[0]!.result?.category).toEqual({ id: 12, name: '贷款', kind: 'liability' });
+    expect(snapshot.records[1]!.result?.category).toEqual({ id: 17, name: '本金还款', kind: 'liability' });
   });
 });

@@ -158,4 +158,42 @@ describe('M1 与当前 M2 基础契约的真实集成', () => {
       items: [{ id: retry.records[0]!.result!.transactionId, amountCents: 1325 }] });
     expect(h.transactionCount()).toBe(1);
   });
+
+  it('v1.17 贷款（kind=liability）方向冲突追问后改收入重发应成功入库且不误判 retry', async () => {
+    const h = ledger();
+    const firstPrep = h.session.prepare(h.context, [h.draft({ rawText: '在某平台贷款200元', merchant: '某平台', amount: 200, direction: 'expense' })]);
+    const first = await h.session.submit();
+    expect(first.phase).toBe('pending_followup');
+    expect(first.records[0]!.messages[0]).toMatchObject({ code: 'CATEGORY_KIND_MISMATCH', severity: 'blocking' });
+    expect(h.transactionCount()).toBe(0);
+
+    h.session.update(firstPrep.records[0]!.record.recordId, { direction: 'income' });
+    const second = await h.session.submit();
+    expect(second.phase).toBe('complete');
+    expect(second.error).toBeNull();
+    expect(second.records[0]!.result).toMatchObject({
+      status: 'confirmed',
+      direction: 'income',
+      category: { id: 12, name: '贷款', kind: 'liability' },
+    });
+    expect(h.transactionCount()).toBe(1);
+    expect(h.db.prepare('SELECT entry_type, category_id FROM transactions').get()).toEqual({
+      entry_type: 'loan',
+      category_id: 12,
+    });
+  });
+
+  it('v1.17 贷款文本未指定方向时首轮即按负债类别识别为收入并成功入库', async () => {
+    const h = ledger();
+    h.session.prepare(h.context, [h.draft({ rawText: '在某平台贷款200元', merchant: '某平台', amount: 200, direction: null })]);
+    const res = await h.session.submit();
+    expect(res.phase).toBe('complete');
+    expect(res.error).toBeNull();
+    expect(res.records[0]!.result).toMatchObject({
+      status: 'confirmed',
+      direction: 'income',
+      category: { id: 12, name: '贷款', kind: 'liability' },
+    });
+    expect(h.transactionCount()).toBe(1);
+  });
 });

@@ -347,4 +347,32 @@ describe('M1 第一阶段：文字记账抽取', () => {
     expect(outcome.drafts[0]!.merchant).toBe('清河茶饮店');
     expect(outcome.drafts[0]!.rawText).toBe('小票明细\n清河茶饮店 招牌奶茶 26.50 元 2026-11-19');
   });
+
+  it('文本抽取提示词明确要求贷款与借款资金流入不得误填为 expense', async () => {
+    let capturedSystemPrompt = '';
+    const extractor = createCaptureExtractor({
+      uploadDir: './uploads',
+      provider: createStubProvider(async (input) => {
+        capturedSystemPrompt = input.systemPrompt;
+        return JSON.stringify({
+          records: [{
+            amount: 200,
+            merchant: '某网贷平台',
+            occurredAt: null,
+            direction: 'income',
+            confidence: 0.9,
+            rawText: '在某网贷平台贷款200元'
+          }]
+        });
+      })
+    });
+
+    const outcome = await extractor.extractFromText({
+      rawText: '在某网贷平台贷款200元',
+      referenceTime: REFERENCE_TIME
+    });
+    expect(outcome.ok).toBe(true);
+    expect(capturedSystemPrompt).toContain('贷款/网贷/借款');
+    expect(capturedSystemPrompt).toContain('切勿误填为 "expense"');
+  });
 });
