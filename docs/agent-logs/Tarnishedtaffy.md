@@ -1140,3 +1140,33 @@
 - **验证**：`pnpm -r typecheck`、`pnpm -r lint`、`pnpm -r test`（backend 461 项、frontend 207 项）通过
 - **人工审核**：待 PR #156 CI 与另一位协作者复核；作者不自行 approve / merge
 - **遗留问题**：无
+
+### LOG-Tarnishedtaffy-20261206-34
+
+- **时间**：2026-12-06 01:50（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：frontend / `fix/mobile-review-153` / PR [#154](https://github.com/Tarnishedtaffy/2026gdufai/pull/154)（reviewer 追加修复提交）
+- **任务**：按审查结论修复 #154 的两项 minor：跨过 767px 后 `mobileOpen` 残留导致折叠按钮首次点击无反馈；`/stats/` 尾斜杠仍显示全局 AI 悬浮球
+- **代理做了什么**：
+  - `ChatSidebar.vue`：用 `matchMedia('(max-width: 767px)')` 维护 `isMobileLayout`，以 `mobileOpen && isMobileLayout` 决定遮罩、`is-mobile-open` 与按钮语义；跨到桌面断点时 emit `closeMobile`
+  - `App.vue`：`hideFloatWindow` 改用 `isHome` 与路由名 `stats`，不再精确匹配 `/stats`
+  - `app-mobile-153.test.ts`：补 `/stats/` 不出现悬浮球、跨断点关闭抽屉并恢复桌面折叠两项断言
+- **决策**：在组件内按真实断点判断，避免只依赖父组件状态；在缺少 `matchMedia` 或部分 mock 的环境保留旧行为
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` backend 45 文件 / 460 项、frontend 38 文件 / 212 项全部通过
+- **人工审核**：按仓库所有者指示，CI 通过后合并 #154
+- **遗留问题**：真机 384×693 / 360×800 复测仍需合入后完成
+
+### LOG-Tarnishedtaffy-20261206-35
+
+- **时间**：2026-12-06 02:00（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：交付收口 / `fix/auth-rate-limit-pending-release`、`docs/update-problems-and-gaps` / PR [#156](https://github.com/Tarnishedtaffy/2026gdufai/pull/156)、[#152](https://github.com/Tarnishedtaffy/2026gdufai/pull/152)
+- **任务**：按冲突审议结论，把 main 合入 #156 与 #152 分支，解决日志冲突并校准文档；只更新 PR 分支，不合并
+- **代理做了什么**：
+  - #156 合入 `main@b4c7c98`，按时间顺序保留 `LOG-Tarnishedtaffy-20261206-01` 与 `LOG-Tarnishedtaffy-20261206-34`
+  - #152 合入 `main@b4c7c98`，按时间顺序保留 `LOG-mianyoubiaoqing-20261205-07` 与 `LOG-mianyoubiaoqing-20261206-01`
+  - `docs/PROBLEMS_AND_GAPS.md` 基线改为 `main@b4c7c98`，并把公网/VPS 部署口径校准为按 README 的 Docker + 反代 + 生产鉴权清单执行
+- **决策**：仅解决冲突与文档口径，不合并 PR；先处理 #156，便于 #152 文档反映最终代码状态
+- **验证**：`git diff --check`；#156 运行 typecheck 与后端鉴权回归；#152 为纯文档变更，检查无冲突标记
+- **人工审核**：待 PR 作者/协作者复核后按团队流程合并
+- **遗留问题**：两个 PR 均未合并；#152 的 `#6` 留证与真机验收口径仍待团队确认
