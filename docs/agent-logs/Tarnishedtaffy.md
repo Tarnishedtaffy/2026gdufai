@@ -1203,3 +1203,22 @@
 - **验证**：`pnpm -r typecheck`、`pnpm -r lint`（0 error，4 条既有 warning）、`pnpm -r test`（backend 50 文件 / 489 项、frontend 45 文件 / 241 项）全部通过
 - **人工审核**：待 PR review；不自行合并
 - **遗留问题**：`#182` 的 M3 / Standards / UI 项待对应负责人处理；`repayment-void.test.ts` 仍有 4 条未使用变量 warning
+
+### LOG-Tarnishedtaffy-20261206-38
+
+- **时间**：2026-12-06 23:00（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 / M4 / Standards / `fix/standards-ui-182` / #184
+- **任务**：承接 #182 中 #181 之外的剩余项：ledger 统一出口、SQL 归位、金额工具复用、BOM/CRLF、悬浮按钮遮挡与移动端筛选滚动条；只开 PR，不合并
+- **关键提示词**：「看一下别人的审议 继续处理剩下部分 直接做完 但别合并」
+- **代理做了什么**：
+  - 新建 `backend/src/modules/ledger/index.ts` 统一出口；`app.ts`、`assistant/service.ts`、`assistant/tools.ts` 改从 `ledger/index.ts` 引用，`ledger/transactions.ts` 改从 `audit/index.ts` 引用（`tools.ts` 仅动 import 行，避免与 #181 冲突）
+  - SQL 归位：`budget/service.ts` 的月份查询移入 `budget/repository.ts`；`auth/service.ts` 的预置用户写入移入 `auth/repository.ts`；`audit/transaction-anomaly.ts` 的查询移入 `audit/repository.ts`；`liability-balance.ts` 聚合移入 `ledger/repository.ts`；新增 `ledger/category-repository.ts` 与 `ledger/transaction-edit-repository.ts`
+  - 金额工具复用：`capture/normalizers.ts` 改用 `yuanToCents`/`centsToYuan`，`budget/email.ts` 改用 `formatCents`，`BudgetForm.vue` 改用 `toYuanInput`；`capture-form.ts` 按复核意见保留 `Math.round(amount * 100)`，避免三位小数时错误回落到 100 分
+  - 大文件拆分：`budget/service.ts` 解析函数移至 `budget/parse.ts`；`categories.ts` 输入校验移至 `category-input.ts`；`auth/service.ts` 拆出 `auth/input.ts` 与 `auth/session.ts`
+  - 前端：`StatsLiabilityCard.vue` 去 BOM 并转 LF；`TransactionsView.vue`/`CaptureView.vue` 增加底部留白避免悬浮 AI 按钮遮挡末行；`tokens.css` 统一细滚动条并在移动端收口 `/transactions` 筛选区横向溢出
+  - 修正 `repayment-void.test.ts`：`generatedAt` 实际位于 `meta` 内，改为忽略 `meta.generatedAt`，消除跨秒抖动
+- **决策**：`assistant/tools.ts` 仅改 import 行，避开 #181 对枚举与处理器的改动；`intake.ts`（979 行）本次不做拆分，属高风险核心批次流程，留待独立重构；`categories.ts` 已降至 323 行，接近建议上限
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint`（0 error，3 条既有 warning）通过；`pnpm -r test` backend 50 文件 / 493 项、frontend 45 文件 / 241 项全部通过
+- **人工审核**：`ONFAIL` APPROVED；按意见 rebase 到 `3fdf1a1` 并保留 `capture-form.ts` 旧语义
+- **遗留问题**：PR 未合并；`intake.ts` 大文件拆分与 #181 合并后的 `tools.ts` 复核仍需后续处理

@@ -1,6 +1,79 @@
 import type { Db } from '../../db/client.ts';
 import type { AuditDirection } from './types.ts';
 
+/** 单笔异常重算所需的账单字段。 */
+export interface AnomalyTransactionRow {
+  readonly id: string;
+  readonly direction: 'expense' | 'income';
+  readonly amount_cents: number;
+  readonly category_id: number | null;
+  readonly occurred_date: string;
+  readonly status: string;
+  readonly entry_type: string;
+}
+
+/** 单笔异常的基线账单行。 */
+export interface AnomalyBaselineRow {
+  readonly amount_cents: number;
+  readonly month: string;
+}
+
+/** 按 id 与用户读取待重算异常标记的账单。 */
+export function findTransactionForAnomaly(
+  db: Db,
+  userId: string,
+  transactionId: string
+): AnomalyTransactionRow | null {
+  const row = db
+    .prepare(
+      `SELECT id, direction, amount_cents, category_id, occurred_date, status, entry_type
+         FROM transactions WHERE id = ? AND user_id = ?`
+    )
+    .get(transactionId, userId) as AnomalyTransactionRow | undefined;
+  return row ?? null;
+}
+
+/** 清除账单的异常标记与原因。 */
+export function clearTransactionAnomaly(db: Db, userId: string, transactionId: string): void {
+  db.prepare('UPDATE transactions SET anomaly_flag = 0, anomaly_reason = NULL WHERE id = ? AND user_id = ?').run(
+    transactionId,
+    userId
+  );
+}
+
+/** 读取同用户同类别在基线区间内的普通支出账单金额与月份。 */
+export function listAnomalyBaseline(
+  db: Db,
+  userId: string,
+  categoryId: number,
+  fromDate: string,
+  toDate: string
+): AnomalyBaselineRow[] {
+  return db
+    .prepare(
+      `SELECT amount_cents, substr(occurred_date, 1, 7) AS month
+         FROM transactions
+        WHERE user_id = ? AND category_id = ? AND direction = 'expense'
+          AND status = 'confirmed' AND entry_type = 'normal'
+          AND occurred_date >= ? AND occurred_date < ?`
+    )
+    .all(userId, categoryId, fromDate, toDate) as AnomalyBaselineRow[];
+}
+
+/** 写入账单异常标记与原因 JSON。 */
+export function saveTransactionAnomaly(
+  db: Db,
+  userId: string,
+  transactionId: string,
+  reason: string
+): void {
+  db.prepare('UPDATE transactions SET anomaly_flag = 1, anomaly_reason = ? WHERE id = ? AND user_id = ?').run(
+    reason,
+    transactionId,
+    userId
+  );
+}
+
 export interface CategoryMonthTotalRow {
   readonly categoryId: number;
   readonly categoryName: string;

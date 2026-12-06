@@ -2,21 +2,18 @@ import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { nowIsoShanghai, toShanghaiDate, toShanghaiIso } from '../../shared/time.ts';
 import { recalcBudgetForTransaction } from '../budget/index.ts';
+import {
+  applyTransactionPatch,
+  findEditableCategory,
+  findPatchedTransactionRow,
+  findTransactionForEdit,
+  hasConfirmedRepayment,
+  markTransactionVoid,
+  upsertUserCategoryRule
+} from './transaction-edit-repository.ts';
 
 const ISO_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
-
-interface EditRow {
-  id: string;
-  direction: 'expense' | 'income';
-  amount_cents: number;
-  merchant: string | null;
-  occurred_at: string;
-  category_id: number | null;
-  status: string;
-  entry_type: string;
-  matched_transaction_id: string | null;
-}
 
 function invalid(message: string, field: string): never {
   throw new AppError('INVALID_QUERY_PARAM', 422, message, { field });
@@ -26,28 +23,7 @@ function transactionNotFound(id: string): AppError {
   return new AppError('TRANSACTION_NOT_FOUND', 404, `账单 ${id} 不存在`, { field: 'id' });
 }
 
-function findTransaction(db: Db, id: string, userId: string): EditRow | null {
-  const row = db
-    .prepare(
-      `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.occurred_at, t.category_id,
-              t.status, t.entry_type, t.matched_transaction_id
-         FROM transactions t WHERE t.id = ? AND t.user_id = ?`
-    )
-    .get(id, userId) as EditRow | undefined;
-  return row ?? null;
-}
-
 /** 负债原单是否已有已确认的本金还款（有则禁止修改/作废，避免剩余本金与 settled_at 失真）。 */
-function hasConfirmedRepayment(db: Db, transactionId: string): boolean {
-  const row = db
-    .prepare(
-      `SELECT COUNT(*) AS count FROM transactions
-        WHERE matched_transaction_id = ? AND entry_type = 'repayment' AND status = 'confirmed'`
-    )
-    .get(transactionId) as { count: number };
-  return row.count > 0;
-}
-
 function isRealCalendarDate(value: string): boolean {
   const match = ISO_PATTERN.exec(value);
   if (match === null) {
@@ -118,7 +94,7 @@ export function patchTransaction(
   emailEnabled: boolean
 ): PatchedTransaction {
   assertEditableBody(input);
-  const current = findTransaction(db, id, userId);
+  const current = findTransactionForEdit(db, id, userId);
   if (current === null) {
     throw transactionNotFound(id);
   }
@@ -151,15 +127,11 @@ export function patchTransaction(
     if (!Number.isInteger(input.categoryId) || (input.categoryId as number) <= 0) {
       invalid('categoryId 必须是正整数', 'categoryId');
     }
-    const category = db
-      .prepare('SELECT id, kind, direction FROM categories WHERE id = ? AND is_active = 1')
-      .get(input.categoryId as number) as
-      | { id: number; kind: 'expense' | 'income' | 'liability'; direction: 'expense' | 'income' }
-      | undefined;
+    const category = findEditableCategory(db, input.categoryId as number);
     if (category?.kind === 'liability') {
       invalid('负债类别不能用于普通账单', 'categoryId');
     }
-    if (category === undefined) {
+    if (category === null) {
       throw new AppError('CATEGORY_NOT_FOUND', 404, `类别 ${input.categoryId} 不存在`, {
         field: 'categoryId'
       });
@@ -226,19 +198,10 @@ export function patchTransaction(
     assignments.push('updated_at = ?');
     values.push(now, id, userId);
 
-    db.prepare(
-      `UPDATE transactions SET ${assignments.join(', ')} WHERE id = ? AND user_id = ?`
-    ).run(...values);
+    applyTransactionPatch(db, assignments, values);
 
     if (changedCategory && categoryId !== null && merchant !== null && merchant.trim() !== '') {
-      db.prepare(
-        `INSERT INTO user_category_rules (user_id, pattern, category_id, hit_count, last_used_at)
-         VALUES (?, ?, ?, 1, ?)
-         ON CONFLICT(user_id, pattern) DO UPDATE SET
-           category_id = excluded.category_id,
-           hit_count = hit_count + 1,
-           last_used_at = excluded.last_used_at`
-      ).run(userId, merchant.trim(), categoryId, now);
+      upsertUserCategoryRule(db, userId, merchant.trim(), categoryId, now);
     }
 
     if (current.entry_type === 'normal' && (changedAmount || changedCategory || changedOccurredAt)) {
@@ -249,29 +212,9 @@ export function patchTransaction(
     }
   })();
 
-  const row = db
-    .prepare(
-      `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.occurred_at, t.status,
-              c.id AS category_id, c.name AS category_name, c.kind AS category_kind
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-        WHERE t.id = ?`
-    )
-    .get(id) as
-    | {
-        id: string;
-        direction: 'expense' | 'income';
-        amount_cents: number;
-        merchant: string | null;
-        occurred_at: string;
-        status: string;
-        category_id: number | null;
-        category_name: string | null;
-        category_kind: 'expense' | 'income' | 'liability' | null;
-      }
-    | undefined;
+  const row = findPatchedTransactionRow(db, id);
 
-  if (row === undefined) {
+  if (row === null) {
     throw transactionNotFound(id);
   }
   return {
@@ -290,7 +233,7 @@ export function patchTransaction(
 
 /** 软作废账单：幂等，重复调用返回当前状态。 */
 export function voidTransactionById(db: Db, id: string, userId: string, emailEnabled: boolean): { id: string; status: 'void' } {
-  const current = findTransaction(db, id, userId);
+  const current = findTransactionForEdit(db, id, userId);
   if (current === null) {
     throw transactionNotFound(id);
   }
@@ -305,9 +248,7 @@ export function voidTransactionById(db: Db, id: string, userId: string, emailEna
   }
   if (current.status !== 'void') {
     db.transaction(() => {
-      db.prepare(
-        "UPDATE transactions SET status = 'void', updated_at = ? WHERE id = ? AND user_id = ?"
-      ).run(nowIsoShanghai(), id, userId);
+      markTransactionVoid(db, id, userId, nowIsoShanghai());
       recalcBudgetForTransaction(db, userId, toShanghaiDate(current.occurred_at), current.category_id, emailEnabled);
     })();
   }

@@ -3,15 +3,8 @@ import { AppError } from '../../shared/errors.ts';
 import { clearSessionCookie, serializeSessionCookie } from './crypto.ts';
 import type { AuthRateLimitCheck, AuthRateLimiter } from './rate-limit.ts';
 import { countAuthAccounts } from './repository.ts';
-import {
-  getUserSessions,
-  loginWithPassword,
-  logoutSession,
-  registerAccount,
-  revokeOtherUserSessions,
-  revokeUserSession,
-  type RequestClientMeta
-} from './service.ts';
+import { getUserSessions, logoutSession, revokeOtherUserSessions, revokeUserSession } from './session.ts';
+import { loginWithPassword, registerAccount, type RequestClientMeta } from './service.ts';
 
 export interface AuthRoutesOptions {
   readonly rateLimiter: AuthRateLimiter;

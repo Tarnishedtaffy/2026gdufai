@@ -171,6 +171,8 @@ defineExpose({ acceptDrafts });
 
 <style scoped>
 .page, .head { display: flex; flex-direction: column; gap: var(--space-3); }
+/* 预留底部空间，避免记账星图卡片被固定悬浮的 AI 对话按钮遮挡。 */
+.page { padding-bottom: calc(var(--size-touch) + var(--space-4)); }
 .head { gap: var(--space-1); } .title, h2 { margin: 0; font-size: var(--text-xl); } h2 { font-size: var(--text-lg); }
 .head-row, .actions, .date-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .head-row, .date-head { justify-content: space-between; }

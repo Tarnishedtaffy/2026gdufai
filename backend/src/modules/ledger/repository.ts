@@ -374,6 +374,42 @@ export interface CategoryItem {
   readonly isActive: boolean;
 }
 
+/** 当前负债余额查询的原始聚合行（金额单位：分）。 */
+export interface LiabilityBalanceRow {
+  readonly total: number;
+  readonly loan: number;
+  readonly borrowing: number;
+  readonly openLoans: number;
+  readonly openBorrowings: number;
+}
+
+/** 汇总某用户尚未结清的负债余额与未结清笔数（契约 §2.16）。 */
+export function sumOpenLiabilityBalance(db: Db, userId: string): LiabilityBalanceRow {
+  return db
+    .prepare(
+      `SELECT
+          COALESCE(SUM(loans.remaining), 0) AS total,
+          COALESCE(SUM(CASE WHEN loans.liability_type = 'loan' THEN loans.remaining END), 0) AS loan,
+          COALESCE(SUM(CASE WHEN loans.liability_type = 'borrowing' THEN loans.remaining END), 0) AS borrowing,
+          COALESCE(SUM(CASE WHEN loans.liability_type = 'loan' AND loans.remaining > 0 THEN 1 ELSE 0 END), 0) AS openLoans,
+          COALESCE(SUM(CASE WHEN loans.liability_type = 'borrowing' AND loans.remaining > 0 THEN 1 ELSE 0 END), 0) AS openBorrowings
+        FROM (
+          SELECT c.liability_type,
+                 t.amount_cents - COALESCE((
+                   SELECT SUM(r.principal_cents) FROM transactions r
+                    WHERE r.matched_transaction_id = t.id
+                      AND r.entry_type = 'repayment' AND r.status = 'confirmed'
+                 ), 0) AS remaining
+            FROM transactions t
+            JOIN categories c ON c.id = t.category_id
+           WHERE t.user_id = ? AND t.status = 'confirmed' AND t.entry_type = 'loan'
+             AND c.kind = 'liability'
+        ) AS loans
+       WHERE loans.remaining > 0`
+    )
+    .get(userId) as LiabilityBalanceRow;
+}
+
 /** 类别字典（契约 §2.4），包含停用类别以便前端展示历史账单。 */
 export function listCategoryItems(db: Db): CategoryItem[] {
   const rows = db

@@ -1,3 +1,4 @@
+import { centsToYuan, yuanToCents } from '../../shared/money.ts';
 import type { CaptureDirection, CaptureFailure, PendingFeedbackHint } from './types.ts';
 
 /**
@@ -178,15 +179,19 @@ export function normalizeAmount(value: unknown): number | null {
   if (value < 0) {
     throw new Error('amount 不能为负数，退款/还款也应抽取正数金额。');
   }
-  const scaled = value * 100;
-  const cents = Math.round(scaled);
-  if (Math.abs(scaled - cents) > 1e-6 || !AMOUNT_TEXT_PATTERN.test(String(value))) {
+  if (!AMOUNT_TEXT_PATTERN.test(String(value))) {
     throw new Error(`amount 最多保留两位小数: ${value}`);
+  }
+  let cents: number;
+  try {
+    cents = yuanToCents(value);
+  } catch {
+    throw new Error('amount 超出可安全处理范围。');
   }
   if (!Number.isSafeInteger(cents) || cents <= 0) {
     throw new Error('amount 超出可安全处理范围。');
   }
-  return cents / 100;
+  return centsToYuan(cents);
 }
 
 /** 剥离模型字段中误带的行内/标题 Markdown 符号，保持纯文本展示。 */

@@ -1,5 +1,11 @@
 import { DEFAULT_AUDIT_CONFIG, type AuditConfig } from '../../config/audit.ts';
 import type { Db } from '../../db/client.ts';
+import {
+  clearTransactionAnomaly,
+  findTransactionForAnomaly,
+  listAnomalyBaseline,
+  saveTransactionAnomaly
+} from './repository.ts';
 import { medianCents } from './service.ts';
 
 /** 单笔异常原因（契约 v1.16 §2.3）；金额均为整数分。 */
@@ -11,21 +17,6 @@ export interface TransactionAnomalyReason {
   readonly deltaPercent: number;
   readonly baselineMonthCount: number;
   readonly baselineTransactionCount: number;
-}
-
-interface TransactionRow {
-  id: string;
-  direction: 'expense' | 'income';
-  amount_cents: number;
-  category_id: number | null;
-  occurred_date: string;
-  status: string;
-  entry_type: string;
-}
-
-interface BaselineRow {
-  amount_cents: number;
-  month: string;
 }
 
 function shiftMonth(month: string, delta: number): string {
@@ -60,22 +51,12 @@ export function refreshTransactionAnomaly(
   transactionId: string,
   config: AuditConfig = DEFAULT_AUDIT_CONFIG
 ): void {
-  const row = db
-    .prepare(
-      `SELECT id, direction, amount_cents, category_id, occurred_date, status, entry_type
-         FROM transactions WHERE id = ? AND user_id = ?`
-    )
-    .get(transactionId, userId) as TransactionRow | undefined;
-  if (row === undefined) {
+  const row = findTransactionForAnomaly(db, userId, transactionId);
+  if (row === null) {
     return;
   }
 
-  const clear = (): void => {
-    db.prepare('UPDATE transactions SET anomaly_flag = 0, anomaly_reason = NULL WHERE id = ? AND user_id = ?').run(
-      transactionId,
-      userId
-    );
-  };
+  const clear = (): void => clearTransactionAnomaly(db, userId, transactionId);
 
   if (
     row.status !== 'confirmed' ||
@@ -90,15 +71,7 @@ export function refreshTransactionAnomaly(
   const month = row.occurred_date.slice(0, 7);
   const baselineFrom = `${shiftMonth(month, -config.baselineMonths)}-01`;
   const baselineTo = `${month}-01`;
-  const baseline = db
-    .prepare(
-      `SELECT amount_cents, substr(occurred_date, 1, 7) AS month
-         FROM transactions
-        WHERE user_id = ? AND category_id = ? AND direction = 'expense'
-          AND status = 'confirmed' AND entry_type = 'normal'
-          AND occurred_date >= ? AND occurred_date < ?`
-    )
-    .all(userId, row.category_id, baselineFrom, baselineTo) as BaselineRow[];
+  const baseline = listAnomalyBaseline(db, userId, row.category_id, baselineFrom, baselineTo);
 
   const baselineMonthCount = new Set(baseline.map((item) => item.month)).size;
   if (baseline.length < 3 || baselineMonthCount < config.minBaselineMonths) {
@@ -128,9 +101,5 @@ export function refreshTransactionAnomaly(
     baselineMonthCount,
     baselineTransactionCount: baseline.length
   };
-  db.prepare('UPDATE transactions SET anomaly_flag = 1, anomaly_reason = ? WHERE id = ? AND user_id = ?').run(
-    JSON.stringify(reason),
-    transactionId,
-    userId
-  );
+  saveTransactionAnomaly(db, userId, transactionId, JSON.stringify(reason));
 }

@@ -168,7 +168,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
 </template>
 
 <style scoped>
-.page, .list-pane { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.page, .list-pane { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; } .page { padding-bottom: calc(var(--size-touch) + var(--space-4)); overflow-x: clip; }
 .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .title { margin: 0; font-size: var(--text-xl); color: var(--cosmos-lunar); }
 .filter-toggle, .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--cosmos-glass-fill); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-sm); cursor: pointer; align-self: center; }
@@ -195,5 +195,5 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
 .anomaly-badge { color: var(--color-danger); border-color: rgba(243, 163, 163, 0.45); background: var(--color-danger-bg); font-weight: 600; } .anomaly-row { grid-column: 1 / -1; } .anomaly-row dd { color: var(--color-danger); }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-contrast); text-decoration: none; font-size: var(--text-sm); font-weight: 600; }
 .empty-search, .alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); color: var(--cosmos-slate); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); } .alert-error { background: var(--color-danger-bg); color: var(--color-danger); }
-@media (max-width: 899px) { .workspace { grid-template-columns: 1fr; } .galaxy-pane { position: static; order: -1; } }
+@media (max-width: 899px) { .workspace { grid-template-columns: 1fr; } .galaxy-pane { position: static; order: -1; } .filter { grid-template-columns: 1fr; } }
 </style>

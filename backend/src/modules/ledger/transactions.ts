@@ -1,9 +1,6 @@
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
-import {
-  readTransactionAnomalyReason,
-  type TransactionAnomalyReason
-} from '../audit/transaction-anomaly.ts';
+import { readTransactionAnomalyReason, type TransactionAnomalyReason } from '../audit/index.ts';
 import type { Direction } from './types.ts';
 
 export interface TransactionListQuery {
