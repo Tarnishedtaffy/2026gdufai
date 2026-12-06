@@ -39,7 +39,7 @@ export const PRESET_CATEGORIES: readonly SeedCategory[] = [
   { id: 11, name: '其他收入', kind: 'income', direction: 'income', liabilityType: null, color: '#9CA3AF', icon: '➕', sortOrder: 11,
     keywords: ['利息', '分红', '基金', '股票', '理财', '收益', '报销'] },
   { id: 12, name: '贷款', kind: 'liability', direction: 'income', liabilityType: 'loan', color: '#0EA5E9', icon: '🏦', sortOrder: 12,
-    keywords: ['贷款', '借款', '借到', '放款', '下款', '借钱'] },
+    keywords: ['贷款', '放款', '下款'] },
   { id: 13, name: '贷款利息', kind: 'expense', direction: 'expense', liabilityType: null, color: '#14B8A6', icon: '🧾', sortOrder: 13,
     keywords: ['贷款利息', '借款利息', '房贷利息', '还款利息', '利息支出', '分期利息', '还利息', '付利息', '还息'] },
   { id: 16, name: '借款', kind: 'liability', direction: 'income', liabilityType: 'borrowing', color: '#0EA5E9', icon: '💳', sortOrder: 16,

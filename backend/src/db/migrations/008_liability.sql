@@ -93,7 +93,7 @@ CREATE INDEX idx_tx_user_entry_date ON transactions (user_id, entry_type, occurr
 CREATE INDEX idx_tx_matched_entry
   ON transactions (matched_transaction_id, entry_type, status);
 
--- 3) 若 14/15 已被自定义类别占用，先整体挪到 MAX(id)+n，再插入预设。
+-- 3) 若 16/17 已被自定义类别占用，先整体挪到 MAX(id)+n，再插入预设。
 CREATE TEMP TABLE _liability_preset AS
 SELECT CASE key
          WHEN 'borrowing' THEN 16
@@ -127,7 +127,7 @@ UPDATE user_category_rules
 
 DROP TABLE _liability_reassign;
 
--- 4) 预设：贷款（12）改为负债；新增借款（14，资金流入）与本金还款（15，资金流出）。
+-- 4) 预设：贷款（12）改为负债；新增借款（16，资金流入）与本金还款（17，资金流出）。
 UPDATE categories
    SET kind = 'liability', direction = 'income', liability_type = 'loan'
  WHERE id = 12 AND is_preset = 1;
@@ -151,7 +151,7 @@ UPDATE transactions
 
 -- 所有本金还款（含未匹配原单的兜底还款）统一归入「本金还款」类别。
 UPDATE transactions
-   SET category_id = 15
+   SET category_id = 17
  WHERE entry_type = 'repayment';
 
 -- 贷款到账保持非损益；旧预算/审计不重算（v1.17 契约 §5 说明）。

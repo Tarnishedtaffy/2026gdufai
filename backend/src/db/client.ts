@@ -27,14 +27,18 @@ function migrationVersion(file: string): number {
 
 /**
  * 重建表的迁移需要关闭外键，而 `PRAGMA foreign_keys` 在事务内是 no-op。
- * 这类迁移在文件首行声明 `-- @no-transaction`，由本函数在事务外执行，
- * 提交后统一做 `foreign_key_check`，失败则回滚整个迁移。
+ * 这类迁移在文件首行声明 `-- @no-transaction`，由本函数在事务外执行；
+ * `foreign_key_check` 在提交前执行，发现违规即回滚，不会写入版本号。
  */
 function applyOutsideTransaction(db: Db, sql: string, version: number): void {
   db.pragma('foreign_keys = OFF');
   db.exec('BEGIN');
   try {
     db.exec(sql);
+    const violations = db.pragma('foreign_key_check') as unknown[];
+    if (violations.length > 0) {
+      throw new Error(`迁移 ${version} 执行后存在外键违规：${JSON.stringify(violations)}`);
+    }
     db.pragma(`user_version = ${version}`);
     db.exec('COMMIT');
   } catch (error) {
@@ -42,10 +46,6 @@ function applyOutsideTransaction(db: Db, sql: string, version: number): void {
     throw error;
   } finally {
     db.pragma('foreign_keys = ON');
-  }
-  const violations = db.pragma('foreign_key_check') as unknown[];
-  if (violations.length > 0) {
-    throw new Error(`迁移 ${version} 执行后存在外键违规：${JSON.stringify(violations)}`);
   }
 }
 

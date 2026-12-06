@@ -245,6 +245,40 @@ describe('负债类别与当前负债余额', () => {
     expect(row).toMatchObject({ entry_type: 'loan', category_id: 12 });
   });
 
+
+  it('「借款」按类别关键词归入借款类别 16，而不是贷款 12', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/transactions/import',
+      payload: {
+        version: 1,
+        batchId: 'b_liability_borrow',
+        sentAt: '2026-12-01T10:00:00+08:00',
+        records: [
+          {
+            recordId: 'rec_borrow_1',
+            userId: 'u_001',
+            direction: 'income',
+            amount: 500,
+            merchant: '借款',
+            occurredAt: '2026-12-01T09:00:00+08:00',
+            chatAt: null,
+            rawText: '向朋友借款 500',
+            modality: 'text',
+            sourceRef: null,
+            confidence: 0.9,
+            idempotencyKey: 'key_liability_borrow_1'
+          }
+        ]
+      }
+    });
+    expect(res.statusCode).toBe(201);
+    const row = db
+      .prepare("SELECT entry_type, category_id FROM transactions WHERE idempotency_key = ?")
+      .get('u_001::key_liability_borrow_1') as { entry_type: string; category_id: number };
+    expect(row).toMatchObject({ entry_type: 'loan', category_id: 16 });
+  });
+
   it('创建负债类别必须显式 direction，且 kind=liability 与方向绑定', async () => {
     const missing = await app.inject({
       method: 'POST',
@@ -267,6 +301,15 @@ describe('负债类别与当前负债余额', () => {
       url: '/api/categories',
       payload: { name: '坏数据', kind: 'liability', direction: 'expense', liabilityType: 'loan' }
     });
-    expect(normalWithLiability.statusCode).toBe(201);
+    expect(normalWithLiability.statusCode).toBe(422);
+    expect(normalWithLiability.json()).toMatchObject({ error: { field: 'liabilityType' } });
+
+    const presetDirection = await app.inject({
+      method: 'PATCH',
+      url: '/api/categories/12',
+      payload: { direction: 'expense' }
+    });
+    expect(presetDirection.statusCode).toBe(403);
+    expect(presetDirection.json()).toMatchObject({ error: { code: 'CATEGORY_PRESET_PROTECTED' } });
   });
 });

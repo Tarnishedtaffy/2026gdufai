@@ -433,32 +433,32 @@
 | 方法 | 路径 | 成功码 | 说明 |
 |---|---|---|---|
 | POST | `/api/categories` | 201 | 创建自定义类别 |
-| PATCH | `/api/categories/:id` | 200 | 改名 / 颜色 / 图标 / 关键词 / 停用 |
+| PATCH | `/api/categories/:id` | 200 | 改名 / 颜色 / 图标 / 关键词 / 方向 / 负债类型 / 停用 |
 | DELETE | `/api/categories/:id` | 204 | 删除自定义类别（无响应体） |
 | POST | `/api/categories/:id/reassign` | 200 | 批量迁移账单、预算与学习规则到目标类别 |
 
 ```jsonc
-// 创建（ID 12/13 已被「贷款」「贷款利息」占用，自定义类别从 14 起自增）
+// 创建（ID 12/13/16/17 已被预设占用，自定义类别从 18 起自增）
 POST /api/categories
 { "name": "宠物", "kind": "expense", "color": "#0EA5E9", "icon": "🐱",
   "keywords": ["狗粮", "猫粮"], "sortOrder": 20 }
-→ 201 { "id": 14, "name": "宠物", "kind": "expense", "color": "#0EA5E9",
+→ 201 { "id": 18, "name": "宠物", "kind": "expense", "color": "#0EA5E9",
         "icon": "🐱", "isPreset": false, "isActive": true }
 
 // 修改：kind 创建后不可变，传 kind 返回 422
-PATCH /api/categories/14
+PATCH /api/categories/18
 { "name": "宠物开销", "color": "#0284C7", "isActive": false }
-→ 200 { "id": 14, "name": "宠物开销", "kind": "expense", "color": "#0284C7",
+→ 200 { "id": 18, "name": "宠物开销", "kind": "expense", "color": "#0284C7",
         "icon": "🐱", "isPreset": false, "isActive": false }
 
 // 删除：成功 204 无响应体；有引用返回 409
-DELETE /api/categories/14
+DELETE /api/categories/18
 → 204
 → 409 { "error": { "code": "CATEGORY_IN_USE", "message": "类别下还有账单", "field": "categoryId",
                     "details": { "counts": { "transactions": 10, "budgets": 1, "rules": 3 } } } }
 
 // 迁移：账单、预算、学习规则一起迁到目标类别
-POST /api/categories/14/reassign
+POST /api/categories/18/reassign
 { "targetCategoryId": 5 }
 → 200 { "targetCategoryId": 5, "movedTransactions": 12, "movedBudgets": 1, "movedRules": 3 }
 ```
@@ -478,7 +478,9 @@ POST /api/categories/14/reassign
 - `reassign` 的 `targetCategoryId` 的 `kind` 必须与账单 `direction` 一致，否则返回 `409 CATEGORY_KIND_MISMATCH`；
 - `reassign` 的校验与三类更新（`transactions`、`budgets`、`user_category_rules`）在**同一个数据库事务**内执行；目标类别不存在、`kind` 冲突或预算冲突任一项失败时**整体回滚**，不允许出现部分迁移；
 - 停用类别（`isActive=false`）不再参与自动分类，历史账单仍正常展示；
-- 自定义类别与预设类别一样参与自动分类，`kind` 只能为 `expense` / `income`。
+- 自定义类别与预设类别一样参与自动分类；`kind` 可为 `expense` / `income` / `liability`（v1.17 起）。
+- `kind=liability` 时必须显式传 `direction`（`income` 或 `expense`）；`liabilityType` 只能为 `loan` / `borrowing` 且必须搭配 `direction=income`，`direction=expense` 的本金还款不带 `liabilityType`；
+- 预设类别的 `name/color/icon/keywords/sortOrder/direction/liabilityType` 均不可修改，只能停用；`PATCH` 传入返回 `403 CATEGORY_PRESET_PROTECTED`。
 
 ## 2.8 预算写入
 
@@ -1136,6 +1138,7 @@ POST /api/transactions/tx_xxx/void
 | 6 | 医疗 | `#EF4444` | 医院、药店、挂号、体检、门诊、药、牙科 |
 | 7 | 教育 | `#F59E0B` | 学费、课程、教材、书、培训、考试、网课 |
 | 8 | 其他 | `#6B7280` | （兜底） |
+| 13 | 贷款利息 | `#14B8A6` | 贷款利息、借款利息、房贷利息、还款利息、利息支出、分期利息、还利息、付利息、还息 |
 
 ### 收入（kind = income）
 
@@ -1149,17 +1152,15 @@ POST /api/transactions/tx_xxx/void
 
 | ID | 名称 | 颜色 | direction | liabilityType | 关键词 |
 |---|---|---|---|---|---|
-| 12 | 贷款 | `#0EA5E9` | `income` | `loan` | 贷款、借款、借到、放款、下款、借钱 |
-| 16 | 借款 | `#0EA5E9` | `income` | `borrowing` | 借款、借到、借来的、向朋友借 |
-| 17 | 本金还款 | `#6366F1` | `expense` | `null` | 还本金、本金还款、还款、还贷、偿还、还借款 |
+| 12 | 贷款 | `#0EA5E9` | `income` | `loan` | 贷款、放款、下款 |
+| 16 | 借款 | `#0EA5E9` | `income` | `borrowing` | 借款、借入、借到、借钱、向朋友借、向家人借、周转 |
+| 17 | 本金还款 | `#6366F1` | `expense` | `null` | 还本金、本金还款、还借款、还贷款、偿还本金、还款 |
 
 > - 12「贷款」在 v1.17 由 `kind=income` 改为 `kind=liability`，历史 category 12 的 `entry_type='normal'` 收入单会回填为 `entry_type='loan'`；13「贷款利息」仍是 `expense`。
 > - 自定义类别 id 从 18 起；16/17 为预设追加，升级迁移若发现被自定义占用会顺延分配并同步引用。
 
-| 11 | 其他收入 | `#9CA3AF` | 利息、分红、基金、股票、理财、收益、报销 |
-| 13 | 贷款利息 | `#14B8A6` | 贷款利息、借款利息、房贷利息、还款利息、利息支出、分期利息、还利息、付利息、还息 |
 
-> 自定义类别从 **14** 起自增；预设 13 冻结占用。类别 13 的关键词**不包含裸「利息」**，避免与类别 11「其他收入」竞争。
+> 自定义类别从 **18** 起自增；预设 12/13/16/17 冻结占用。类别 13 的关键词**不包含裸「利息」**，避免与类别 11「其他收入」竞争。
 
 > 口径说明（v1.5）：**转账计入收入**；**贷款计入收入**；**退款**保持 v1.4 三态（等额作废 / 小于调整原单金额 / 大于作废 + 超出记收入）；**还款**保留原贷款、写 `settled_at`、不改原单金额。
 >

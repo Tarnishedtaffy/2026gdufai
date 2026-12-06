@@ -129,6 +129,23 @@ function normalizeLiabilityType(value: unknown, kind: CategoryKind): LiabilityTy
   return value;
 }
 
+/**
+ * liability 类别的 direction 与 liabilityType 必须一致：
+ * loan / borrowing 只表示资金流入，direction=expense 的本金还款不带类型。
+ */
+function assertLiabilityCombination(
+  kind: CategoryKind,
+  direction: Direction,
+  liabilityType: LiabilityType | null
+): void {
+  if (kind !== 'liability' || liabilityType === null) {
+    return;
+  }
+  if (direction !== 'income') {
+    invalid('liabilityType=loan/borrowing 仅适用于 direction=income 的负债类别', 'liabilityType');
+  }
+}
+
 function normalizeIcon(value: unknown): string {
   if (typeof value !== 'string') {
     invalid('icon 必须是字符串', 'icon');
@@ -152,6 +169,7 @@ export function createCategory(db: Db, input: CreateCategoryInput): CategoryReco
   const kind = normalizeKind(input.kind);
   const direction = normalizeDirection(input.direction, kind);
   const liabilityType = normalizeLiabilityType(input.liabilityType, kind);
+  assertLiabilityCombination(kind, direction, liabilityType);
   const color = input.color === undefined ? '#6B7280' : normalizeColor(input.color);
   const icon = input.icon === undefined ? '' : normalizeIcon(input.icon);
   const keywords = input.keywords === undefined ? [] : normalizeKeywords(input.keywords);
@@ -227,7 +245,9 @@ export function updateCategory(db: Db, id: number, input: UpdateCategoryInput): 
       input.color !== undefined ||
       input.icon !== undefined ||
       input.keywords !== undefined ||
-      input.sortOrder !== undefined)
+      input.sortOrder !== undefined ||
+      input.direction !== undefined ||
+      input.liabilityType !== undefined)
   ) {
     throw new AppError('CATEGORY_PRESET_PROTECTED', 403, '预设类别只能停用，不能修改其他字段', {
       field: 'categoryId'
@@ -243,6 +263,7 @@ export function updateCategory(db: Db, id: number, input: UpdateCategoryInput): 
     input.liabilityType === undefined
       ? current.liabilityType
       : normalizeLiabilityType(input.liabilityType, current.kind);
+  assertLiabilityCombination(current.kind, direction, liabilityType);
   const color = input.color === undefined ? current.color : normalizeColor(input.color);
   const icon = input.icon === undefined ? current.icon : normalizeIcon(input.icon);
   const keywords = input.keywords === undefined ? current.keywords : normalizeKeywords(input.keywords);
