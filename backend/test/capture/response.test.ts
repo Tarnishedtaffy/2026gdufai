@@ -40,6 +40,8 @@ describe('M1 对 M2 回执的边界处理', () => {
     ['缺账单标识', batch => response(batch, [{ transactionId: null }])],
     ['非法反馈', batch => response(batch, [{ feedback: [{ field: 'amount', code: 'MISSING_AMOUNT',
       severity: 'other' as 'blocking' }] }])],
+    ['非法匹配原单标识', batch => response(batch, [{ matchedTransactionId: 123 as unknown as string }])],
+    ['非法利息账单标识', batch => response(batch, [{ interestTransactionId: '   ' }])],
   ];
 
   it.each(invalidResponses)('%s 响应不部分应用，保留原批次安全重试', async (_name, badResponse) => {
@@ -119,5 +121,38 @@ describe('M1 对 M2 回执的边界处理', () => {
       '已按类别记为收入。', '请检查 这笔记录（toString）。',
     ]);
     expect(snapshot.records[1]!.messages).toEqual([]);
+  });
+
+  it('契约 §1.4 matchedTransactionId 与 interestTransactionId 校验并原样保留，未传不新增多余键', async () => {
+    const session = createCaptureSession({
+      newId: idGenerator(),
+      importBatch: async batch => response(batch, [
+        {
+          direction: 'expense',
+          category: { id: 17, name: '本金还款', kind: 'liability' },
+          matchedTransactionId: 'tx_loan_orig',
+          interestTransactionId: 'tx_interest_1',
+        },
+        {
+          direction: 'expense',
+          matchedTransactionId: null,
+          interestTransactionId: null,
+        },
+        {},
+      ]),
+    });
+    session.prepare(context, [draft(), draft(), draft()]);
+    const snapshot = await session.submit();
+    expect(snapshot.phase).toBe('complete');
+    expect(snapshot.records[0]!.result).toMatchObject({
+      matchedTransactionId: 'tx_loan_orig',
+      interestTransactionId: 'tx_interest_1',
+    });
+    expect(snapshot.records[1]!.result).toMatchObject({
+      matchedTransactionId: null,
+      interestTransactionId: null,
+    });
+    expect('matchedTransactionId' in snapshot.records[2]!.result!).toBe(false);
+    expect('interestTransactionId' in snapshot.records[2]!.result!).toBe(false);
   });
 });

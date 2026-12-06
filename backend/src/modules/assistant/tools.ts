@@ -37,7 +37,8 @@ export const ASSISTANT_TOOLS: readonly ResponsesToolDefinition[] = [
   {
     type: 'function',
     name: 'get_categories',
-    description: '获取可用记账类别列表（停用类别不参与，包含类别 id、名称、收支方向 kind 及关键词）。',
+    description:
+      '获取可用记账类别列表（停用类别不参与，包含类别 id、名称、性质 kind（expense/income/liability）、现金流方向 direction、负债类型 liabilityType 及关键词）。',
     parameters: {
       type: 'object',
       properties: {},
@@ -97,8 +98,9 @@ export const ASSISTANT_TOOLS: readonly ResponsesToolDefinition[] = [
         },
         entryType: {
           type: 'string',
-          enum: ['normal', 'refund', 'repayment', 'all'],
-          description: '默认 normal；按 keyword 查账或查询退款/还款中性记录时传 all'
+          enum: ['normal', 'refund', 'repayment', 'loan', 'all'],
+          description:
+            '默认 normal；查询贷款/借款到账传 loan，按 keyword 查账或同时查询退款/还款/贷款等非损益记录时传 all'
         },
         limit: { type: 'integer', description: '明细列表返回条数，1 到 20，默认 10（summary 仍统计全量命中）' }
       }
@@ -235,6 +237,7 @@ function handleListTransactions(args: Record<string, unknown>, ctx: AssistantToo
     args.entryType === 'normal' ||
     args.entryType === 'refund' ||
     args.entryType === 'repayment' ||
+    args.entryType === 'loan' ||
     args.entryType === 'all'
       ? args.entryType
       : undefined;

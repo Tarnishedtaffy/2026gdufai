@@ -800,6 +800,75 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
     expect(stats.summary).toMatchObject({ count: 1, expenseCents: 1234 });
   });
 
+  it('系统提示词区分负债到账/还款口径且 list_transactions 支持筛选 entryType=loan', async () => {
+    scenario = 'free';
+    roundCounter = 0;
+    recordedInputs.length = 0;
+    const chatRes = await app.inject({
+      method: 'POST',
+      url: '/api/assistant/chat',
+      payload: { messages: [{ role: 'user', content: '查一下贷款' }], sentAt: '2026-12-03T22:20:00+08:00' }
+    });
+    expect(chatRes.statusCode).toBe(200);
+    const instructions = recordedInputs[0]?.instructions ?? '';
+    expect(instructions).toContain('12:贷款(负债-到账)');
+    expect(instructions).toContain('16:借款(负债-到账)');
+    expect(instructions).toContain('17:本金还款(负债-还款)');
+    expect(instructions).not.toContain('12:贷款(支出)');
+    expect(instructions).not.toContain('16:借款(支出)');
+    expect(instructions).not.toContain('17:本金还款(支出)');
+    expect(instructions).toContain('entryType="loan"');
+
+    const loanImport = await app.inject({
+      method: 'POST',
+      url: '/api/transactions/import',
+      payload: {
+        version: 1,
+        batchId: 'b_ast_loan',
+        sentAt: '2026-12-03T22:20:00+08:00',
+        records: [
+          {
+            recordId: 'r_ast_loan_1',
+            userId: 'u_001',
+            direction: 'income',
+            amount: 200,
+            merchant: '某网贷平台',
+            occurredAt: '2026-12-03T12:00:00+08:00',
+            chatAt: null,
+            rawText: '在某网贷平台贷款200元',
+            modality: 'text',
+            sourceRef: null,
+            confidence: 0.95,
+            idempotencyKey: 'k_ast_loan_1'
+          }
+        ]
+      }
+    });
+    expect(loanImport.statusCode).toBe(201);
+
+    const ctx = {
+      db,
+      userId: 'u_001',
+      sentAt: '2026-12-03T22:25:00+08:00',
+      captureExtractor: makeStubExtractor(),
+      collectedDrafts: []
+    };
+    const loanList = JSON.parse(
+      await executeAssistantTool('list_transactions', JSON.stringify({ entryType: 'loan' }), ctx)
+    );
+    expect(loanList.filter.entryType).toBe('loan');
+    expect(loanList.meta.isEmpty).toBe(false);
+    expect(loanList.summary).toMatchObject({ count: 0, expenseCents: 0, incomeCents: 0 });
+    expect(loanList.items).toHaveLength(1);
+    expect(loanList.items[0]).toMatchObject({
+      merchant: '某网贷平台',
+      entryType: 'loan',
+      direction: 'income',
+      amountCents: 20000,
+      categoryName: '贷款'
+    });
+  });
+
   it('启用 APP_AUTH_TOKEN 时拦截未鉴权请求', async () => {
     const authedApp = buildApp({
       config: makeAppConfig('secret-token'),

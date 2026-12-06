@@ -49,6 +49,10 @@ export interface CaptureResult {
   recordId: string;
   status: 'confirmed' | 'pending_followup' | 'duplicate' | 'rejected';
   transactionId: string | null;
+  /** 契约 §1.4：匹配到的原账单 id（仅已匹配退款/还款返回，缺失不写键）。 */
+  matchedTransactionId?: string | null;
+  /** 契约 §1.4：本金+利息拆分入库时生成的独立利息账单 id。 */
+  interestTransactionId?: string | null;
   direction: CaptureDraft['direction'];
   occurredAt: string | null;
   category: { id: number; name: string; kind: CaptureCategoryKind } | null;

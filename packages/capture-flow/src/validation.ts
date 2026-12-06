@@ -137,12 +137,19 @@ function readResult(value: unknown): CaptureResult {
     if (!Number.isInteger(item.id) || Number(item.id) <= 0 || !kind) throw new Error('M2 类别数据无效。');
     category = { id: Number(item.id), name: requiredText(item.name, '类别名称'), kind };
   }
-  return {
+  const result: CaptureResult = {
     recordId: requiredText(data.recordId, '记录标识'), status: data.status as CaptureResult['status'],
     transactionId, category, direction: direction(data.direction),
     occurredAt: nullableTime(data.occurredAt, 'M2 发生时间'), confidence: confidence(data.confidence),
     feedback: data.feedback.map(readFeedback),
   };
+  if (data.matchedTransactionId !== undefined) {
+    result.matchedTransactionId = nullableText(data.matchedTransactionId, '匹配原账单标识');
+  }
+  if (data.interestTransactionId !== undefined) {
+    result.interestTransactionId = nullableText(data.interestTransactionId, '利息账单标识');
+  }
+  return result;
 }
 
 /** 整批检查完成才应用结果，防止错批、漏项或重复项把回执配给另一笔。 */
