@@ -546,7 +546,8 @@ POST /api/transactions/tx_xxx/void
 
 - PATCH 请求体必须是普通对象，且至少包含 `categoryId` / `amountCents` / `merchant` / `occurredAt` 之一，否则 `422 INVALID_QUERY_PARAM`（`field: body`）；
 - 仅 `status='confirmed'` 的账单可修改；已作废账单返回 `422 INVALID_QUERY_PARAM`（`field: status`）；
-- 中性记录（`entry_type != 'normal'`，含 `refund` / `repayment`）不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 的撤销由 PR-C 承载（PR-C 落地后允许作废，重算原贷款 `settled_at`，并作废 `${idempotencyKey}#interest` 记录），本端点届时扩展；
+- 中性记录 `refund` / `repayment` 不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 的撤销由 PR-C 承载（PR-C 落地后允许作废，重算原贷款 `settled_at`，并作废 `${idempotencyKey}#interest` 记录），本端点届时扩展；
+- `entry_type='loan'` 的负债原单：不允许修改类别（`422 INVALID_QUERY_PARAM`，`field: categoryId`）；无已确认本金还款且 `status='confirmed'` 时，允许 PATCH 金额 / 商户 / 时间，也允许 void；已有已确认本金还款时 PATCH / void 均返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）。PATCH 不改 `settled_at`，剩余本金按新金额计算；
 - 校验顺序：先判 `entry_type`，再判 `status`；两者同时命中时返回 `field: entryType`；
 - 作废原贷款：关联还款与利息记录保留，但不再参与剩余本金计算；
 - `void` 幂等：重复调用返回 `200` 与当前 `status='void'`，不重复写入学习规则；
@@ -1124,6 +1125,20 @@ POST /api/transactions/tx_xxx/void
 |---|---|---|
 | 401 | `UNAUTHORIZED` | 未登录或会话失效（门禁开启时） |
 | 500 | `INTERNAL_ERROR` | 未预期异常 |
+
+### 2.16.6 迁移 008 回填范围（v1.17）
+
+迁移 008 重建 `categories` / `transactions`，由迁移器按 `-- @no-transaction` 在事务外执行；`PRAGMA foreign_key_check` 在 `COMMIT` 之前校验，违规时整体回滚且不推进 `user_version`。
+
+回填口径：
+
+- 类别 12 的历史 `entry_type='normal'` 收入单（含 `status='void'`）统一改为 `entry_type='loan'`，并清除 `anomaly_flag` / `anomaly_reason`；
+- 所有 `entry_type='repayment'` 的账单统一归入类别 17「本金还款」；
+- 回填不改 `amount_cents`、`settled_at`、`matched_transaction_id`；已结清、已作废、已匹配贷款保持原关联；
+- 不重算历史预算与月度审计基线，也不补发预算告警；
+- 指向类别 12 的自定义规则保留，按新 `kind='liability'` / `direction='income'` 生效；
+- 类别 12 的 `expense` 历史记录不在本次回填范围（正常情况下不应存在）。
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
