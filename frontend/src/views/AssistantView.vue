@@ -34,20 +34,10 @@ onBeforeUnmount(() => chat.abort());
       <div class="head-copy">
         <h1>AI 助手 · 问问其喵</h1>
         <p class="mode-badge" role="status">
-          {{ isStandalone ? '独立对话窗口 · ' : '' }}{{ chat.isMock ? '演示模式 · 本地规则查账' : '真实模式 · 查账与智能识别' }}
+          {{ isStandalone ? '独立对话窗口 · ' : '' }}{{ chat.isMock ? '演示模式 · 本地规则查账' : '真实模式 · 查账' }}
         </p>
       </div>
       <div class="head-actions">
-        <div v-if="!chat.isMock" class="segmented" role="radiogroup" aria-label="对话模式">
-          <label class="seg-option" :class="{ 'is-active': chat.mode.value === 'query' }">
-            <input type="radio" name="assistant-mode" value="query" :checked="chat.mode.value === 'query'" @change="chat.mode.value = 'query'" />
-            <span>查账问答</span>
-          </label>
-          <label class="seg-option" :class="{ 'is-active': chat.mode.value === 'capture' }">
-            <input type="radio" name="assistant-mode" value="capture" :checked="chat.mode.value === 'capture'" @change="chat.mode.value = 'capture'" />
-            <span>识别记账</span>
-          </label>
-        </div>
         <a
           v-if="!isStandalone"
           :href="STANDALONE_ASSISTANT_PATH"
@@ -78,7 +68,7 @@ onBeforeUnmount(() => chat.abort());
       <input
         id="assistant-input"
         v-model="chat.input.value"
-        :placeholder="chat.mode.value === 'capture' && !chat.isMock ? '例如：午饭麻辣烫 24.5 元' : '问问账本，例如：上个月吃饭花了多少？'"
+        placeholder="问问账本，例如：上个月吃饭花了多少？"
         maxlength="160"
         :disabled="chat.busy.value"
       />
@@ -96,10 +86,6 @@ onBeforeUnmount(() => chat.abort());
 .head-copy h1 { margin: 0; font-size: var(--text-xl); color: var(--cosmos-lunar); }
 .head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .mode-badge { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-text-muted); }
-.segmented { display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-1); background: var(--color-surface-muted); border-radius: var(--radius-md); gap: var(--space-1); }
-.seg-option { position: relative; min-height: var(--size-touch); padding: 0 var(--space-3); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); font-size: var(--text-sm); cursor: pointer; color: var(--color-text-muted); }
-.seg-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.seg-option.is-active { background: rgba(165, 180, 252, 0.22); border: var(--border-width) solid rgba(199, 231, 255, 0.28); color: var(--cosmos-lunar); font-weight: 600; box-shadow: var(--shadow-sm); }
 .window-link { min-height: var(--size-touch); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); border: var(--border-width) solid var(--cosmos-glass-edge-spec); background: var(--cosmos-glass-fill); color: var(--cosmos-ice); font-size: var(--text-xs); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip { min-height: var(--size-touch); padding: var(--space-1) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }

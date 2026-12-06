@@ -84,17 +84,6 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div v-if="!chat.isMock" class="win-segmented" role="radiogroup" aria-label="悬浮对话模式">
-      <label class="win-seg" :class="{ 'is-active': chat.mode.value === 'query' }">
-        <input type="radio" name="assistant-float-mode" value="query" :checked="chat.mode.value === 'query'" @change="chat.mode.value = 'query'" />
-        <span>查账问答</span>
-      </label>
-      <label class="win-seg" :class="{ 'is-active': chat.mode.value === 'capture' }">
-        <input type="radio" name="assistant-float-mode" value="capture" :checked="chat.mode.value === 'capture'" @change="chat.mode.value = 'capture'" />
-        <span>识别记账</span>
-      </label>
-    </div>
-
     <div class="win-chips" aria-label="悬浮快捷问句">
       <button v-for="q in QUICK_PROMPTS" :key="q" type="button" class="win-chip" :disabled="chat.busy.value" @click="onSend(q)">{{ q }}</button>
     </div>
@@ -108,7 +97,7 @@ onBeforeUnmount(() => {
       <input
         id="assistant-float-input"
         v-model="chat.input.value"
-        :placeholder="chat.mode.value === 'capture' && !chat.isMock ? '例如：午饭麻辣烫 24.5 元' : '问问账本，例如：本月花了多少？'"
+        placeholder="问问账本，例如：本月花了多少？"
         maxlength="160"
         :disabled="chat.busy.value"
       />
@@ -129,10 +118,6 @@ onBeforeUnmount(() => {
 .win-title-wrap, .win-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .win-mode { font-size: var(--text-xs); color: var(--cosmos-slate); }
 .win-btn { min-height: 30px; padding: 3px 9px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.14); background: rgba(255, 255, 255, 0.04); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
-.win-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: var(--radius-md); background: var(--color-surface-muted); }
-.win-seg { position: relative; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); font-size: var(--text-xs); color: var(--cosmos-slate); cursor: pointer; }
-.win-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.win-seg.is-active { background: rgba(165, 180, 252, 0.22); color: var(--cosmos-lunar); font-weight: 600; }
 .win-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .win-chip { min-height: 30px; padding: 2px 10px; border-radius: var(--radius-pill); border: var(--border-width) solid var(--color-border); background: var(--cosmos-glass-fill); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .win-stream { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 2px; }
