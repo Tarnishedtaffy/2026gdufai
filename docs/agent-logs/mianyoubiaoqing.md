@@ -590,3 +590,32 @@
   - `VITE_USE_MOCK=false pnpm --filter frontend build`：203 modules 生产构建通过。
 - **人工审核**：待推送并创建 PR，已单列前端共享组件/视图与 M1 提示词/清洗文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
 - **遗留问题**：无。
+
+### LOG-mianyoubiaoqing-20261206-03
+
+- **时间**：2026-12-06 18:00（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：M1 & 前端 / `fix/m1-fe-liability-capture` / 待建（`Closes #169`，含 fork 子 PR [#1](https://github.com/mianyoubiaoqing/2026gdufai-contrib/pull/1) 与 [#2](https://github.com/mianyoubiaoqing/2026gdufai-contrib/pull/2)）
+- **任务**：定位并修复「输入贷款默认给到支出 → 点入库报不匹配 → 改收入重发报奇怪错误且显示可能已入库但实际已入库」的双重缺陷（Issue [#169](https://github.com/Tarnishedtaffy/2026gdufai/issues/169)），按「先提 Issue → 拆前后端 2 个独立小 PR 合入集成分支 → 大 PR 合主分支」流程交付。
+- **代理做了什么**：
+  - **Issue 建单**：在上游创建缺陷单 [#169](https://github.com/Tarnishedtaffy/2026gdufai/issues/169) 记录复现步骤、契约 v1.17 口径与完整根因。
+  - **后端独立小 PR（`mianyoubiaoqing/2026gdufai-contrib#1`）**：
+    - `packages/capture-flow/src/types.ts`、`index.ts`、`validation.ts`：新增并导出 `CaptureCategoryKind = 'expense' | 'income' | 'liability'` 与专用校验函数 `categoryKind()`，修复 PR #167 合入后 `readResult()` 仍用 `direction()` 校验 `category.kind` 导致收到 `'liability'` 时抛 `'收支方向无效。'` 并卡死 `retry` 的 P1 回归；
+    - `backend/src/modules/capture/prompts/extract-text.ts`：规则 4 明确贷款/网贷/借款/放款/下款等资金流入可填 `"income"` 或 `null`、切勿误填 `"expense"`，还贷/利息/还款填 `"expense"`；
+    - 新增 `backend/test/capture/{response,ledger-integration,text-extraction}.test.ts` 回归测试（含真实 `app.inject` + `:memory:` 从 `CATEGORY_KIND_MISMATCH` 改 `income` 重发入库 `entry_type='loan'` 全链路）。
+  - **前端独立小 PR（`mianyoubiaoqing/2026gdufai-contrib#2`）**：
+    - `frontend/src/utils/local-capture-parser.ts`：新增 `REPAYMENT_OR_OUTFLOW_RE` 与 `LOAN_INFLOW_KW_RE`，修复「在某平台贷款200元」无金额外关键词时被兜底判成 `expense` 的问题；
+    - `frontend/src/components/capture/capture-form.ts`、`frontend/src/components/chat/inline-draft-state.ts`：清理 `updated.category.kind as 'expense' | 'income'` 类型强转；
+    - `frontend/src/components/transactions/TransactionEditDialog.vue`：下拉新增「负债类别」`<optgroup>` 并通过 `categoryDirection()` 按 `direction` 判定是否切换方向，解决编辑负债账单缺类别与误提示；
+    - 新增 `frontend/capture-flow.test.ts`、`frontend/app-redesign-fixes.test.ts`、`frontend/app-audit-e2e-fixes.test.ts` 回归测试。
+- **决策**：
+  - 保留 `direction` 字段仍严格校验 `'expense' | 'income' | null`，仅对 `category.kind` 新增 `'liability'`，完全对齐契约 v1.17（`#158`）；
+  - 先拆分后端与前端独立小 PR 依次验证合并到个人集成分支 `fix/m1-fe-liability-capture`，再通过单个整合 PR 提交上游审核，保证每次合入范围清晰可追溯。
+- **验证**：
+  - `git diff --check` 无告警；前端修改文件均严格 `<= 200` 行；
+  - `pnpm -r typecheck`、`pnpm -r lint` 全部通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：49 文件 / 485 项全部通过；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：42 文件 / 227 项全部通过；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：207 modules 生产构建通过。
+- **人工审核**：待向上游发起整合 PR（`Closes #169`），已单列共享包 `packages/capture-flow/` 与前端跨模块组件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：无。
