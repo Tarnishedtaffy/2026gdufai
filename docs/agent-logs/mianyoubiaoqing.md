@@ -590,3 +590,25 @@
   - `VITE_USE_MOCK=false pnpm --filter frontend build`：203 modules 生产构建通过。
 - **人工审核**：待推送并创建 PR，已单列前端共享组件/视图与 M1 提示词/清洗文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
 - **遗留问题**：无。
+
+### LOG-mianyoubiaoqing-20261206-03
+
+- **时间**：2026-12-06 22:26（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：M3 & 共享 `@gduf/capture-flow` / `fix/m3-liability-and-capture-flow` / [#181](https://github.com/Tarnishedtaffy/2026gdufai/pull/181)（`Refs #178`、`#182`）
+- **任务**：修复 12-06 全量双线审计 Issue [#178](https://github.com/Tarnishedtaffy/2026gdufai/issues/178)（并承接后续拆分单 [#182](https://github.com/Tarnishedtaffy/2026gdufai/issues/182)）中指派给 M3 / `@gduf/capture-flow` 的 3 项缺陷，并补齐评审 `@ONFAIL` 的 3 项非阻塞 P3 建议。
+- **代理做了什么**：
+  - **M3 系统提示词口径修复（`backend/src/modules/assistant/prompts/system-prompt.ts`）**：`AssistantPromptInput['categories']` 增加可选 `direction` 字段，新增 `formatCategoryKind()` 将 `kind='liability'` 按 `direction` 精确格式化为 `负债-到账` / `负债-还款`，未知 `kind` 兜底保留原文（或 `其他`）不静默误标为支出，并在规则 3–4 明确 `loan` 非损益属性及 `entryType="loan"` 查账口径；
+  - **M3 工具补齐 `loan` 筛选（`backend/src/modules/assistant/tools.ts`）**：`list_transactions` 参数枚举与 `handleListTransactions` 新增 `'loan'`，同步更新 `get_categories` 与 `list_transactions` 工具描述；
+  - **`@gduf/capture-flow` 保留契约 §1.4 回执关联 ID（`packages/capture-flow/src/{types,validation}.ts`）**：在 `CaptureResult` 补充可选字段 `matchedTransactionId?: string | null` 与 `interestTransactionId?: string | null`，在 `readResult()` 仅当响应显式包含该键时通过 `nullableText()` 校验并保留；
+  - **回归测试**：在 `backend/test/assistant/assistant-chat.test.ts` 验证提示词标注（含未知 `kind` 兜底）、直接工具执行与 stub `function_call` 调用 `list_transactions({ entryType: 'loan' })` 全链路并返回贷款金额；在 `backend/test/capture/response.test.ts` 新增合法保留/缺省不添键与非法入 `retry` 用例。
+- **决策**：
+  - `matchedTransactionId` 与 `interestTransactionId` 在响应未传时保持缺省不写键，避免破坏不返回可选字段的既有测试桩 `toEqual` 断言；本次改动严格限定在 `assistant/` 与 `packages/capture-flow/`，与同步进行的 PR `#180` 完全零重叠。
+- **验证**：
+  - `git diff --check` 无告警；
+  - `pnpm -r typecheck`、`pnpm -r lint` 全部通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：50 文件 / 491 项通过（+4 新用例）；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：44 文件 / 233 项通过；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：生产构建通过。
+- **人工审核**：PR [#181](https://github.com/Tarnishedtaffy/2026gdufai/pull/181) 已获 `@ONFAIL` APPROVED 并已按其全部 P3 建议补强提交，待 `@Tarnishedtaffy` 复核合并。
+- **遗留问题**：Issue `#178` 其余 M2 / 前端与契约 v1.20 项已随 PR `#180` 合入；Issue `#182` 中其余 Standards / UI 项待团队进一步排期收口。

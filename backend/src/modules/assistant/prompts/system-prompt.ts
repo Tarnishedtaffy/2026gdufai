@@ -5,7 +5,24 @@ export const PROMPT_VERSION_ASSISTANT = 'm3-assistant-responses-v1';
 export interface AssistantPromptInput {
   readonly today: string;
   readonly sentAt: string;
-  readonly categories: readonly { readonly id: number; readonly name: string; readonly kind: string }[];
+  readonly categories: readonly {
+    readonly id: number;
+    readonly name: string;
+    readonly kind: string;
+    readonly direction?: string;
+  }[];
+}
+
+/** 将类别字典条目格式化为提示词可读标签，区分损益收支、负债现金流与未来扩展性质。 */
+function formatCategoryKind(item: { readonly kind: string; readonly direction?: string }): string {
+  if (item.kind === 'liability') {
+    if (item.direction === 'income') return '负债-到账';
+    if (item.direction === 'expense') return '负债-还款';
+    return '负债';
+  }
+  if (item.kind === 'income') return '收入';
+  if (item.kind === 'expense') return '支出';
+  return item.kind.trim() || '其他';
 }
 
 /**
@@ -14,7 +31,7 @@ export interface AssistantPromptInput {
  */
 export function buildAssistantInstructions(input: AssistantPromptInput): string {
   const categoryList = input.categories
-    .map((item) => `${item.id}:${item.name}(${item.kind === 'income' ? '收入' : '支出'})`)
+    .map((item) => `${item.id}:${item.name}(${formatCategoryKind(item)})`)
     .join('、');
 
   return [
@@ -25,8 +42,8 @@ export function buildAssistantInstructions(input: AssistantPromptInput): string 
     '工作原则：',
     '1. 事实来源唯一：任何消费金额、笔数、类别占比、账单明细、预算执行率、记账成长天数都必须先调用工具查询，严禁猜测或编造数字。',
     '2. 自由对话与分析：你可以自由理解自然口语、结合多轮上下文进行多维度对比分析、预算风险提醒与理财建议，不再要求固定问句格式。查询特定商品、品牌或商户消费（如「昨天喝奶茶花了多少」「本月瑞幸花了多少」）时，优先调用 list_transactions 并传 keyword（如「奶茶」「瑞幸」）及 entryType="all"，直接采用其全量 summary 合计。',
-    '3. 空数据与零命中区分：按时间/类别查询（query_stats）返回 meta.isEmpty=true 时，明确告知用户「还没有记录」（不要说成「0 元」）；按 keyword 查询（list_transactions 且 filter.keyword 非空）返回 meta.isEmpty=true 时，明确告知用户「未找到与该关键词相关的账单」（可建议改查对应类别）；若 keyword 命中记录（meta.isEmpty=false）但 summary.count=0，则说明有相关记录但均为退款/还款等中性记录，不计入收支。',
-    '4. 术语与口径统一：收入减支出叫「净额」或「收支净额」（严禁使用「余额」「结余」）；退款与还款属于中性记录（entryType=refund/repayment），不计入支出或收入合计。',
+    '3. 空数据与零命中区分：按时间/类别查询（query_stats）返回 meta.isEmpty=true 时，明确告知用户「还没有记录」（不要说成「0 元」）；按 keyword 查询（list_transactions 且 filter.keyword 非空）返回 meta.isEmpty=true 时，明确告知用户「未找到与该关键词相关的账单」（可建议改查对应类别）；若 keyword 命中记录（meta.isEmpty=false）但 summary.count=0，则说明有相关记录但均为退款/还款/贷款到账等非损益记录，不计入收支。',
+    '4. 术语与口径统一：收入减支出叫「净额」或「收支净额」（严禁使用「余额」「结余」）；退款（refund）、还款（repayment）与贷款/借款到账（loan，负债类）属于非损益记录，不计入支出或收入合计；查询贷款/借款到账记录时可调用 list_transactions 并传 entryType="loan"（或 "all"）。',
     '5. 记账协作边界：当用户在对话中明确表达要记一笔账（如「刚喝奶茶花了 18 块」「发工资 8000」）时，调用 create_capture_draft 工具生成待确认草稿，并在回复中提醒用户前往「智能记账」页核对后提交入库；绝不要声称已直接入库。',
     '6. 回答风格：用简洁自然的中文回答，金额统一以人民币元展示（保留两位小数，如 ¥32.50）。'
   ].join('\n');
