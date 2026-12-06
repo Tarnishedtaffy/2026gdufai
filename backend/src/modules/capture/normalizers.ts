@@ -229,9 +229,10 @@ export function normalizeDirection(value: unknown): CaptureDirection | null {
   throw new Error('direction 仅允许 expense / income / null。');
 }
 
-const LOAN_LENDING_OUT = /(借给|借出|借款给|借钱给|贷给|放贷给)/;
+const LOAN_INTEREST_INCOME = /(?:利息收入|利息到账|存款利息|(?:收到|收取)[^，。；\n]{0,4}利息)/;
+const LOAN_LENDING_OUT = /(借给|借出|借款给|借钱给|贷款给|放款给|贷给|放贷给)(?!我)/;
 const LOAN_REPAYMENT = /(还款|还贷|偿还|还借|还花呗|还白条|还信用卡|分期还)/;
-const LOAN_COST = /(?:贷款|借款|借呗|花呗|信用卡)[^，。；\n]{0,8}(?:利息|手续费|服务费)|(?:利息|手续费|服务费)[^，。；\n]{0,8}(?:贷款|借款)/;
+const LOAN_COST = /(?:贷款|借款|借呗|花呗|信用卡)[^，。；\n]{0,8}(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)|(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)[^，。；\n]{0,8}(?:贷款|借款)/;
 const LOAN_ACQUISITION = /(贷款|借款|借到|借入|下款|放款|借钱)/;
 
 /**
@@ -243,6 +244,7 @@ export function normalizeLoanDirection(
   rawText: string
 ): CaptureDirection | null {
   if (!rawText) return value;
+  if (LOAN_INTEREST_INCOME.test(rawText)) return 'income';
   if (LOAN_LENDING_OUT.test(rawText) || LOAN_REPAYMENT.test(rawText) || LOAN_COST.test(rawText)) {
     return 'expense';
   }
