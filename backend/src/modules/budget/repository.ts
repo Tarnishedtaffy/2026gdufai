@@ -286,3 +286,31 @@ export function listBudgetsForRecalcMany(
     )
     .all(userId, month, ...categoryIds) as BudgetRow[];
 }
+
+/** 按账单 id 集合读取其所属月份（去重），用于跨月退款/还款的预算重算。 */
+export function listMonthsForTransactionIds(db: Db, userId: string, ids: readonly string[]): string[] {
+  if (ids.length === 0) {
+    return [];
+  }
+  const placeholders = ids.map(() => '?').join(', ');
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT substr(occurred_date, 1, 7) AS month
+         FROM transactions
+        WHERE user_id = ? AND id IN (${placeholders})`
+    )
+    .all(userId, ...ids) as Array<{ month: string }>;
+  return rows.map((row) => row.month);
+}
+
+/** 按类别读取其账单涉及的月份（去重），用于类别迁移后的预算重算。 */
+export function listMonthsForCategory(db: Db, userId: string, categoryId: number): string[] {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT substr(occurred_date, 1, 7) AS month
+         FROM transactions
+        WHERE user_id = ? AND category_id = ?`
+    )
+    .all(userId, categoryId) as Array<{ month: string }>;
+  return rows.map((row) => row.month);
+}

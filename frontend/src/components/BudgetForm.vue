@@ -2,7 +2,7 @@
 import { computed, inject, ref, watch } from 'vue';
 import { putBudget } from '../api/index';
 import type { BudgetItem, CategoryItem } from '../types/contract';
-import { yuanToCents } from '../utils/money';
+import { toYuanInput, yuanToCents } from '../utils/money';
 
 const props = defineProps<{ month: string; categories: CategoryItem[]; editing: BudgetItem | null }>();
 const emit = defineEmits<{ saved: []; cancel: [] }>();
@@ -89,7 +89,7 @@ watch(() => props.editing, (budget) => {
   if (budget === null) { resetForm(); return; }
   formScope.value = budget.scope;
   formCategoryId.value = budget.category?.id ?? expenseCategories.value[0]?.id ?? null;
-  formAmountYuan.value = (budget.amountCents / 100).toFixed(2);
+  formAmountYuan.value = toYuanInput(budget.amountCents);
   const sorted = [...budget.alertThresholds].sort((a, b) => a - b);
   if (sorted.length === 0) {
     earlyEnabled.value = false; earlyInput.value = '80';

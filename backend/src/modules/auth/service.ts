@@ -1,37 +1,28 @@
 import { randomBytes } from 'node:crypto';
-import type { IncomingHttpHeaders } from 'node:http';
 import type { AppConfig } from '../../config/index.ts';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { nowIsoShanghai } from '../../shared/time.ts';
-import {
-  SESSION_COOKIE_NAME,
-  generateSessionToken,
-  getDummyPasswordHash,
-  hashPassword,
-  hashSessionToken,
-  isValidPasswordHash,
-  parseCookies,
-  timingSafeStringEqual,
-  verifyPassword
-} from './crypto.ts';
+import { getDummyPasswordHash, hashPassword, isValidPasswordHash, verifyPassword } from './crypto.ts';
 import type { AuthRateLimiter } from './rate-limit.ts';
+import {
+  invalidAuth,
+  isUniqueConstraintError,
+  normalizeNickname,
+  normalizePassword,
+  normalizeUsername
+} from './input.ts';
 import {
   countAuthAccounts,
   createUserAndAccount,
   findAccountByUserId,
   findAccountByUsername,
-  findActiveSessionByTokenHash,
-  insertSession,
+  insertUserIfAbsent,
   linkAccountToExistingUser,
-  listActiveSessionsForUser,
   pruneExpiredSessions,
-  revokeAllOtherSessions,
-  revokeSessionById,
-  revokeSessionByTokenHash,
-  touchSession,
   type AuthRole
 } from './repository.ts';
+import { createSessionRecord } from './session.ts';
 
 export type { AuthRole };
 export type AuthMethod = 'cookie' | 'bearer' | 'open';
@@ -71,94 +62,6 @@ export interface SessionIssueResult {
   readonly token: string;
 }
 
-const DEFAULT_SESSION_TTL_SEC = 7 * 24 * 3600;
-const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/;
-
-function invalidAuth(message: string, field?: string): never {
-  throw new AppError('INVALID_AUTH_INPUT', 422, message, { field });
-}
-
-function normalizeUsername(raw: unknown): string {
-  if (typeof raw !== 'string') {
-    invalidAuth('用户名必须是字符串', 'username');
-  }
-  const trimmed = raw.trim();
-  if (!USERNAME_PATTERN.test(trimmed)) {
-    invalidAuth('用户名须为 3–32 位字母、数字、下划线或短横线', 'username');
-  }
-  return trimmed;
-}
-
-function normalizePassword(raw: unknown): string {
-  if (typeof raw !== 'string') {
-    invalidAuth('密码必须是字符串', 'password');
-  }
-  if (raw.length < 8 || raw.length > 128) {
-    invalidAuth('密码长度须在 8–128 位之间', 'password');
-  }
-  if (/\s/.test(raw)) {
-    invalidAuth('密码不能包含空白字符', 'password');
-  }
-  if (!/[a-zA-Z]/.test(raw) || !/\d/.test(raw)) {
-    invalidAuth('密码须同时包含英文字母和数字', 'password');
-  }
-  return raw;
-}
-
-function normalizeNickname(raw: unknown, fallback: string): string {
-  if (raw === undefined || raw === null) {
-    return fallback;
-  }
-  if (typeof raw !== 'string') {
-    invalidAuth('昵称必须是字符串', 'nickname');
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return fallback;
-  }
-  const codepoints = [...trimmed];
-  if (codepoints.length > 24) {
-    invalidAuth('昵称长度不能超过 24 个字符', 'nickname');
-  }
-  return trimmed;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE'
-  );
-}
-
-function computeExpiresAt(config: AppConfig): string {
-  const ttlSec = config.authSessionTtlSec ?? DEFAULT_SESSION_TTL_SEC;
-  return nowIsoShanghai(new Date(Date.now() + ttlSec * 1000));
-}
-
-function createSessionRecord(
-  db: Db,
-  config: AppConfig,
-  userId: string,
-  meta: RequestClientMeta
-): { sessionId: string; token: string } {
-  const now = nowIsoShanghai();
-  const expiresAt = computeExpiresAt(config);
-  const sessionId = `sess_${randomBytes(8).toString('hex')}`;
-  const token = generateSessionToken();
-  insertSession(db, {
-    id: sessionId,
-    tokenHash: hashSessionToken(token),
-    userId,
-    userAgent: meta.userAgent.slice(0, 240),
-    ipAddress: meta.ipAddress.slice(0, 64),
-    createdAt: now,
-    lastSeenAt: now,
-    expiresAt
-  });
-  return { sessionId, token };
-}
-
 /** 启动期按环境变量幂等预置管理员登录账号（绑定到 demoUserId）。 */
 export async function seedAdminAccount(db: Db, config: AppConfig): Promise<void> {
   const rawUsername = config.authAdminUsername;
@@ -183,11 +86,7 @@ export async function seedAdminAccount(db: Db, config: AppConfig): Promise<void>
   }
   const now = nowIsoShanghai();
   db.transaction(() => {
-    db.prepare('INSERT OR IGNORE INTO users (id, nickname, created_at) VALUES (?, ?, ?)').run(
-      config.demoUserId,
-      username,
-      now
-    );
+    insertUserIfAbsent(db, config.demoUserId, username, now);
     linkAccountToExistingUser(db, {
       userId: config.demoUserId,
       username,
@@ -308,104 +207,4 @@ export async function loginWithPassword(
 }
 
 /** 从请求头解析 Cookie 会话或兼容 Bearer Token。 */
-export function authenticateRequest(
-  db: Db,
-  config: AppConfig,
-  headers: IncomingHttpHeaders
-): RequestAuthContext {
-  const cookies = parseCookies(headers.cookie);
-  const sessionToken = cookies[SESSION_COOKIE_NAME];
-  if (sessionToken) {
-    const now = nowIsoShanghai();
-    const row = findActiveSessionByTokenHash(db, hashSessionToken(sessionToken), now);
-    if (row) {
-      const lastSeenMs = Date.parse(row.lastSeenAt);
-      if (Number.isNaN(lastSeenMs) || Date.now() - lastSeenMs > 60_000) {
-        touchSession(db, row.sessionId, now);
-      }
-      return {
-        authenticated: true,
-        method: 'cookie',
-        user: {
-          id: row.userId,
-          username: row.username,
-          nickname: row.nickname,
-          role: row.role
-        },
-        sessionId: row.sessionId
-      };
-    }
-  }
-
-  const authHeader = headers.authorization;
-  if (
-    config.authToken !== null &&
-    typeof authHeader === 'string' &&
-    authHeader.startsWith('Bearer ')
-  ) {
-    const candidate = authHeader.slice('Bearer '.length);
-    if (timingSafeStringEqual(candidate, config.authToken)) {
-      return {
-        authenticated: true,
-        method: 'bearer',
-        user: {
-          id: config.demoUserId,
-          username: config.demoUserId,
-          nickname: config.demoUserId,
-          role: 'admin'
-        },
-        sessionId: null
-      };
-    }
-  }
-
-  return {
-    authenticated: false,
-    method: null,
-    user: null,
-    sessionId: null
-  };
-}
-
-/** 吊销当前请求 Cookie 对应的服务端会话。 */
-export function logoutSession(db: Db, cookieHeader: string | string[] | undefined): void {
-  const cookies = parseCookies(cookieHeader);
-  const sessionToken = cookies[SESSION_COOKIE_NAME];
-  if (!sessionToken) {
-    return;
-  }
-  revokeSessionByTokenHash(db, hashSessionToken(sessionToken), nowIsoShanghai());
-}
-
-/** 获取指定用户的活跃设备会话列表。 */
-export function getUserSessions(
-  db: Db,
-  userId: string,
-  currentSessionId: string | null
-): AuthSessionView[] {
-  const now = nowIsoShanghai();
-  return listActiveSessionsForUser(db, userId, now).map((row) => ({
-    ...row,
-    isCurrent: currentSessionId !== null && row.id === currentSessionId
-  }));
-}
-
-/** 吊销指定会话（限定本人 userId）。 */
-export function revokeUserSession(db: Db, userId: string, targetSessionId: string): void {
-  const changed = revokeSessionById(db, targetSessionId, userId, nowIsoShanghai());
-  if (changed === 0) {
-    throw new AppError('AUTH_SESSION_NOT_FOUND', 404, '会话不存在或已失效', { field: 'id' });
-  }
-}
-
-/** 踢出除当前会话外的全部设备。 */
-export function revokeOtherUserSessions(
-  db: Db,
-  userId: string,
-  currentSessionId: string | null
-): number {
-  if (!currentSessionId) {
-    return 0;
-  }
-  return revokeAllOtherSessions(db, userId, currentSessionId, nowIsoShanghai());
-}
+export { authenticateRequest } from './session.ts';

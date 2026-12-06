@@ -1,5 +1,6 @@
 import type { Db } from '../../db/client.ts';
 import { todayShanghai } from '../../shared/time.ts';
+import { sumOpenLiabilityBalance } from './repository.ts';
 
 /** 当前负债余额（契约 §2.16）。 */
 export interface LiabilityBalanceResult {
@@ -26,35 +27,7 @@ export function buildLiabilityBalance(
   userId: string,
   today = todayShanghai()
 ): LiabilityBalanceResult {
-  const row = db
-    .prepare(
-      `SELECT
-          COALESCE(SUM(loans.remaining), 0) AS total,
-          COALESCE(SUM(CASE WHEN loans.liability_type = 'loan' THEN loans.remaining END), 0) AS loan,
-          COALESCE(SUM(CASE WHEN loans.liability_type = 'borrowing' THEN loans.remaining END), 0) AS borrowing,
-          COALESCE(SUM(CASE WHEN loans.liability_type = 'loan' AND loans.remaining > 0 THEN 1 ELSE 0 END), 0) AS openLoans,
-          COALESCE(SUM(CASE WHEN loans.liability_type = 'borrowing' AND loans.remaining > 0 THEN 1 ELSE 0 END), 0) AS openBorrowings
-        FROM (
-          SELECT c.liability_type,
-                 t.amount_cents - COALESCE((
-                   SELECT SUM(r.principal_cents) FROM transactions r
-                    WHERE r.matched_transaction_id = t.id
-                      AND r.entry_type = 'repayment' AND r.status = 'confirmed'
-                 ), 0) AS remaining
-            FROM transactions t
-            JOIN categories c ON c.id = t.category_id
-           WHERE t.user_id = ? AND t.status = 'confirmed' AND t.entry_type = 'loan'
-             AND c.kind = 'liability'
-        ) AS loans
-       WHERE loans.remaining > 0`
-    )
-    .get(userId) as {
-    total: number;
-    loan: number;
-    borrowing: number;
-    openLoans: number;
-    openBorrowings: number;
-  };
+  const row = sumOpenLiabilityBalance(db, userId);
 
   return {
     totalCents: row.total,

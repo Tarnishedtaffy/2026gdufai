@@ -25,7 +25,7 @@ import {
   registerCaptureRoutes,
   type CaptureExtractor
 } from './modules/capture/index.ts';
-import { registerLedgerRoutes } from './modules/ledger/routes.ts';
+import { registerLedgerRoutes } from './modules/ledger/index.ts';
 import { AppError } from './shared/errors.ts';
 
 export interface AppDeps {

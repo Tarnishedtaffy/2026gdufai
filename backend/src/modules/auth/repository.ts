@@ -99,9 +99,17 @@ export function findAccountByUserId(db: Db, userId: string): AuthAccountRow | nu
   };
 }
 
+/** 幂等写入用户基础行，已存在时保留原记录（用于预置管理员绑定 demoUserId）。 */
+export function insertUserIfAbsent(db: Db, userId: string, nickname: string, createdAt: string): void {
+  db.prepare('INSERT OR IGNORE INTO users (id, nickname, created_at) VALUES (?, ?, ?)').run(
+    userId,
+    nickname,
+    createdAt
+  );
+}
+
 /** 在同一事务内创建新用户与登录凭据。 */
-export function createUserAndAccount(
-  db: Db,
+export function createUserAndAccount(  db: Db,
   input: {
     readonly userId: string;
     readonly username: string;

@@ -1,6 +1,36 @@
 import type { Db } from '../../db/client.ts';
 import { AppError, categoryNotFound } from '../../shared/errors.ts';
 import { nowIsoShanghai } from '../../shared/time.ts';
+import {
+  assertLiabilityCombination,
+  invalid,
+  normalizeColor,
+  normalizeDirection,
+  normalizeIcon,
+  normalizeKeywords,
+  normalizeKind,
+  normalizeLiabilityType,
+  normalizeName
+} from './category-input.ts';
+import {
+  addRuleHitCount,
+  countCategoryReferences,
+  countDirectionMismatch,
+  deleteCategoryRow,
+  deleteCategoryRules,
+  deleteRule,
+  findBudgetConflict,
+  findCategoryIdByName,
+  findCategoryRow,
+  findRuleByPattern,
+  insertCategoryRow,
+  listCategoryRules,
+  moveBudgetsToCategory,
+  moveTransactionsToCategory,
+  updateCategoryRow,
+  updateRuleCategory,
+  type CategoryRow
+} from './category-repository.ts';
 import type { CategoryKind, Direction, LiabilityType } from './types.ts';
 
 export interface CategoryRecord {
@@ -15,20 +45,6 @@ export interface CategoryRecord {
   readonly sortOrder: number;
   readonly isPreset: boolean;
   readonly isActive: boolean;
-}
-
-interface CategoryRow {
-  id: number;
-  name: string;
-  kind: CategoryKind;
-  direction: Direction;
-  liability_type: LiabilityType | null;
-  color: string;
-  icon: string;
-  keywords: string;
-  sort_order: number;
-  is_preset: number;
-  is_active: number;
 }
 
 function toRecord(row: CategoryRow): CategoryRecord {
@@ -47,110 +63,19 @@ function toRecord(row: CategoryRow): CategoryRecord {
   };
 }
 
-function invalid(message: string, field: string): never {
-  throw new AppError('INVALID_QUERY_PARAM', 422, message, { field });
-}
-
 export function findCategory(db: Db, id: number): CategoryRecord | null {
-  const row = db
-    .prepare(
-      'SELECT id, name, kind, direction, liability_type, color, icon, keywords, sort_order, is_preset, is_active FROM categories WHERE id = ?'
-    )
-    .get(id) as CategoryRow | undefined;
-  return row === undefined ? null : toRecord(row);
+  const row = findCategoryRow(db, id);
+  return row === null ? null : toRecord(row);
 }
 
 function assertName(db: Db, kind: CategoryKind, name: string, excludeId?: number): void {
-  const row = db
-    .prepare('SELECT id FROM categories WHERE kind = ? AND name = ? AND id <> ?')
-    .get(kind, name, excludeId ?? -1) as { id: number } | undefined;
-  if (row !== undefined) {
+  const existingId = findCategoryIdByName(db, kind, name, excludeId);
+  if (existingId !== null) {
     throw new AppError('CATEGORY_NAME_TAKEN', 409, `类别名「${name}」已存在`, {
       field: 'name',
-      details: { categoryId: row.id }
+      details: { categoryId: existingId }
     });
   }
-}
-
-function normalizeName(value: unknown): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    invalid('name 必须是非空字符串', 'name');
-  }
-  return value.trim();
-}
-
-function normalizeColor(value: unknown): string {
-  if (typeof value !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(value)) {
-    invalid('color 必须是 #RRGGBB', 'color');
-  }
-  return value;
-}
-
-function normalizeKeywords(value: unknown): string[] {
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || item.trim() === '')) {
-    invalid('keywords 必须是非空字符串数组', 'keywords');
-  }
-  return value.map((item) => (item as string).trim());
-}
-
-function normalizeKind(value: unknown): CategoryKind {
-  if (value !== 'expense' && value !== 'income' && value !== 'liability') {
-    invalid('kind 必须是 expense / income / liability', 'kind');
-  }
-  return value;
-}
-
-function normalizeDirection(value: unknown, kind: CategoryKind): Direction {
-  if (value === undefined) {
-    if (kind === 'liability') {
-      invalid('kind=liability 时必须提供 direction', 'direction');
-    }
-    return kind;
-  }
-  if (value !== 'expense' && value !== 'income') {
-    invalid('direction 必须是 expense / income', 'direction');
-  }
-  if (kind !== 'liability' && value !== kind) {
-    invalid('expense / income 类别的 direction 必须与 kind 一致', 'direction');
-  }
-  return value;
-}
-
-function normalizeLiabilityType(value: unknown, kind: CategoryKind): LiabilityType | null {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  if (kind !== 'liability') {
-    invalid('只有 liability 类别可以设置 liabilityType', 'liabilityType');
-  }
-  if (value !== 'loan' && value !== 'borrowing') {
-    invalid('liabilityType 必须是 loan / borrowing', 'liabilityType');
-  }
-  return value;
-}
-
-/**
- * liability 类别的 direction 与 liabilityType 必须一致：
- * loan / borrowing 只表示资金流入，direction=expense 的本金还款不带类型。
- */
-function assertLiabilityCombination(
-  kind: CategoryKind,
-  direction: Direction,
-  liabilityType: LiabilityType | null
-): void {
-  if (kind !== 'liability' || liabilityType === null) {
-    return;
-  }
-  if (direction !== 'income') {
-    invalid('liabilityType=loan/borrowing 仅适用于 direction=income 的负债类别', 'liabilityType');
-  }
-}
-
-function normalizeIcon(value: unknown): string {
-  if (typeof value !== 'string') {
-    invalid('icon 必须是字符串', 'icon');
-  }
-  return value;
 }
 
 export interface CreateCategoryInput {
@@ -181,26 +106,19 @@ export function createCategory(db: Db, input: CreateCategoryInput): CategoryReco
         : invalid('sortOrder 必须是整数', 'sortOrder');
 
   assertName(db, kind, name);
-  const result = db
-    .prepare(
-      `INSERT INTO categories
-         (name, kind, direction, liability_type, keywords, color, icon,
-          sort_order, is_preset, is_active, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)`
-    )
-    .run(
-      name,
-      kind,
-      direction,
-      liabilityType,
-      JSON.stringify(keywords),
-      color,
-      icon,
-      sortOrder,
-      nowIsoShanghai()
-    );
+  const id = insertCategoryRow(db, {
+    name,
+    kind,
+    direction,
+    liabilityType,
+    keywords,
+    color,
+    icon,
+    sortOrder,
+    createdAt: nowIsoShanghai()
+  });
 
-  return findCategory(db, Number(result.lastInsertRowid)) as CategoryRecord;
+  return findCategory(db, id) as CategoryRecord;
 }
 
 export interface UpdateCategoryInput {
@@ -281,21 +199,16 @@ export function updateCategory(db: Db, id: number, input: UpdateCategoryInput): 
         : invalid('isActive 必须是布尔值', 'isActive');
 
   assertName(db, current.kind, name, id);
-  db.prepare(
-    `UPDATE categories SET name = ?, direction = ?, liability_type = ?, color = ?, icon = ?,
-       keywords = ?, sort_order = ?, is_active = ?
-      WHERE id = ?`
-  ).run(
+  updateCategoryRow(db, id, {
     name,
     direction,
     liabilityType,
     color,
     icon,
-    JSON.stringify(keywords),
+    keywords,
     sortOrder,
-    isActive ? 1 : 0,
-    id
-  );
+    isActive
+  });
 
   return findCategory(db, id) as CategoryRecord;
 }
@@ -307,13 +220,7 @@ export interface CategoryCounts {
 }
 
 function countReferenced(db: Db, id: number): CategoryCounts {
-  const count = (sql: string): number =>
-    (db.prepare(sql).get(id) as { total: number }).total;
-  return {
-    transactions: count('SELECT COUNT(*) AS total FROM transactions WHERE category_id = ?'),
-    budgets: count('SELECT COUNT(*) AS total FROM budgets WHERE category_id = ?'),
-    rules: count('SELECT COUNT(*) AS total FROM user_category_rules WHERE category_id = ?')
-  };
+  return countCategoryReferences(db, id);
 }
 
 export function deleteCategory(db: Db, id: number): void {
@@ -334,8 +241,8 @@ export function deleteCategory(db: Db, id: number): void {
         details: { counts }
       });
     }
-    db.prepare('DELETE FROM user_category_rules WHERE category_id = ?').run(id);
-    db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    deleteCategoryRules(db, id);
+    deleteCategoryRow(db, id);
   })();
 }
 
@@ -375,49 +282,14 @@ export function reassignCategory(
       return { targetCategoryId: target.id, movedTransactions: 0, movedBudgets: 0, movedRules: 0 };
     }
 
-    const mismatch = (
-      userId
-        ? db
-            .prepare(
-              'SELECT COUNT(*) AS total FROM transactions WHERE category_id = ? AND direction <> ? AND user_id = ?'
-            )
-            .get(source.id, target.direction, userId)
-        : db
-            .prepare(
-              'SELECT COUNT(*) AS total FROM transactions WHERE category_id = ? AND direction <> ?'
-            )
-            .get(source.id, target.direction)
-    ) as { total: number };
-    if (mismatch.total > 0) {
+    if (countDirectionMismatch(db, source.id, target.direction, userId) > 0) {
       throw new AppError('CATEGORY_KIND_MISMATCH', 409, '目标类别方向与已有账单不一致', {
         field: 'targetCategoryId'
       });
     }
 
-    const conflict = (
-      userId
-        ? db
-            .prepare(
-              `SELECT s.id AS sourceBudgetId, t.id AS targetBudgetId, s.month
-                 FROM budgets s
-                 JOIN budgets t ON t.user_id = s.user_id AND t.month = s.month AND t.category_id = ?
-                WHERE s.category_id = ? AND s.user_id = ?
-                LIMIT 1`
-            )
-            .get(target.id, source.id, userId)
-        : db
-            .prepare(
-              `SELECT s.id AS sourceBudgetId, t.id AS targetBudgetId, s.month
-                 FROM budgets s
-                 JOIN budgets t ON t.user_id = s.user_id AND t.month = s.month AND t.category_id = ?
-                WHERE s.category_id = ?
-                LIMIT 1`
-            )
-            .get(target.id, source.id)
-    ) as
-      | { sourceBudgetId: number; targetBudgetId: number; month: string }
-      | undefined;
-    if (conflict !== undefined) {
+    const conflict = findBudgetConflict(db, source.id, target.id, userId);
+    if (conflict !== null) {
       throw new AppError('BUDGET_CONFLICT', 409, '目标类别在同一月份已有预算', {
         field: 'targetCategoryId',
         details: {
@@ -428,50 +300,23 @@ export function reassignCategory(
       });
     }
 
-    const transactions = userId
-      ? db
-          .prepare('UPDATE transactions SET category_id = ? WHERE category_id = ? AND user_id = ?')
-          .run(target.id, source.id, userId)
-      : db
-          .prepare('UPDATE transactions SET category_id = ? WHERE category_id = ?')
-          .run(target.id, source.id);
-    const budgets = userId
-      ? db
-          .prepare('UPDATE budgets SET category_id = ? WHERE category_id = ? AND user_id = ?')
-          .run(target.id, source.id, userId)
-      : db
-          .prepare('UPDATE budgets SET category_id = ? WHERE category_id = ?')
-          .run(target.id, source.id);
-    const rules = (
-      userId
-        ? db
-            .prepare(
-              'SELECT id, user_id, pattern, hit_count FROM user_category_rules WHERE category_id = ? AND user_id = ?'
-            )
-            .all(source.id, userId)
-        : db
-            .prepare('SELECT id, user_id, pattern, hit_count FROM user_category_rules WHERE category_id = ?')
-            .all(source.id)
-    ) as Array<{ id: number; user_id: string; pattern: string; hit_count: number }>;
+    const movedTransactions = moveTransactionsToCategory(db, source.id, target.id, userId);
+    const movedBudgets = moveBudgetsToCategory(db, source.id, target.id, userId);
+    const rules = listCategoryRules(db, source.id, userId);
     for (const rule of rules) {
-      const existing = db
-        .prepare('SELECT id FROM user_category_rules WHERE user_id = ? AND pattern = ? AND id <> ?')
-        .get(rule.user_id, rule.pattern, rule.id) as { id: number } | undefined;
-      if (existing === undefined) {
-        db.prepare('UPDATE user_category_rules SET category_id = ? WHERE id = ?').run(target.id, rule.id);
+      const existingRuleId = findRuleByPattern(db, rule.user_id, rule.pattern, rule.id);
+      if (existingRuleId === null) {
+        updateRuleCategory(db, rule.id, target.id);
       } else {
-        db.prepare('UPDATE user_category_rules SET hit_count = hit_count + ? WHERE id = ?').run(
-          rule.hit_count,
-          existing.id
-        );
-        db.prepare('DELETE FROM user_category_rules WHERE id = ?').run(rule.id);
+        addRuleHitCount(db, existingRuleId, rule.hit_count);
+        deleteRule(db, rule.id);
       }
     }
 
     return {
       targetCategoryId: target.id,
-      movedTransactions: transactions.changes,
-      movedBudgets: budgets.changes,
+      movedTransactions,
+      movedBudgets,
       movedRules: rules.length
     };
   })();

@@ -3,7 +3,7 @@ import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
 import type { CaptureDraft, CaptureExtractor } from '../capture/index.ts';
-import { listCategoryItems } from '../ledger/repository.ts';
+import { listCategoryItems } from '../ledger/index.ts';
 import { buildAssistantInstructions } from './prompts/system-prompt.ts';
 import { ASSISTANT_TOOLS, executeAssistantTool, MAX_COLLECTED_DRAFTS } from './tools.ts';
 import type {

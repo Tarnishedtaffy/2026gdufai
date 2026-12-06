@@ -5,11 +5,13 @@ export { registerAuthRoutes, type AuthRoutesOptions } from './routes.ts';
 export {
   authenticateRequest,
   getUserSessions,
-  loginWithPassword,
   logoutSession,
-  registerAccount,
   revokeOtherUserSessions,
-  revokeUserSession,
+  revokeUserSession
+} from './session.ts';
+export {
+  loginWithPassword,
+  registerAccount,
   seedAdminAccount,
   type AuthMethod,
   type AuthRole,

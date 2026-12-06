@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import type { AppConfig } from '../../config/index.ts';
 import type { SmtpConfig } from '../../config/smtp.ts';
 import type { Db } from '../../db/client.ts';
+import { formatCents } from '../../shared/money.ts';
 import { claimBudgetAlertEmail, finishBudgetAlertEmail, MAX_BUDGET_EMAIL_ATTEMPTS } from './repository.ts';
 
 const POLL_INTERVAL_MS = 2000;
@@ -59,8 +60,8 @@ export async function dispatchBudgetEmail(
       text: [
         `预算：${alert.month} ${alert.categoryName ?? '月度总预算'}`,
         `告警阈值：${alert.threshold}%`,
-        `触发时已用：${(alert.spentCents / 100).toFixed(2)} 元`,
-        `触发时预算：${(alert.amountCents / 100).toFixed(2)} 元`,
+        `触发时已用：${formatCents(alert.spentCents)} 元`,
+        `触发时预算：${formatCents(alert.amountCents)} 元`,
         `触发时间：${alert.triggeredAt}`
       ].join('\n')
     }, alert.recipient);

@@ -140,6 +140,21 @@ body {
   overflow-x: hidden;
 }
 
+/* 统一细滚动条，避免移动端筛选区出现粗重的原生横向滚动条。 */
+* {
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+}
+
 select option,
 select optgroup {
   background-color: #100d22;
