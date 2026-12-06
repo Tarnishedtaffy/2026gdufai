@@ -5,6 +5,7 @@ import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
 import { seedDemoUser } from '../../src/db/seed/users.ts';
 import {
+  buildAssistantInstructions,
   createResponsesClient,
   executeAssistantTool,
   type AssistantResponsesClient,
@@ -213,7 +214,7 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
   seedDemoUser(db, 'u_001');
 
   const recordedInputs: CreateResponseInput[] = [];
-  let scenario: 'free' | 'tools' | 'capture' | 'many_drafts' | 'bad_args' | 'max_rounds' = 'free';
+  let scenario: 'free' | 'tools' | 'capture' | 'many_drafts' | 'bad_args' | 'max_rounds' | 'loan_list' = 'free';
   let roundCounter = 0;
 
   const stubClient: AssistantResponsesClient = {
@@ -289,10 +290,35 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
             outputText: ''
           };
         }
+        return { rawOutput: [], functionCalls: [], outputText: '已为你生成待核对草稿，请前往智能记账页面确认提交。' };
+      }
+
+      if (scenario === 'loan_list') {
+        if (roundCounter === 1) {
+          return {
+            rawOutput: [
+              {
+                type: 'function_call',
+                call_id: 'call_loan',
+                name: 'list_transactions',
+                arguments: '{"entryType":"loan"}'
+              }
+            ],
+            functionCalls: [
+              {
+                type: 'function_call',
+                call_id: 'call_loan',
+                name: 'list_transactions',
+                arguments: '{"entryType":"loan"}'
+              }
+            ],
+            outputText: ''
+          };
+        }
         return {
           rawOutput: [],
           functionCalls: [],
-          outputText: '已为你生成待核对草稿，请前往智能记账页面确认提交。'
+          outputText: '你有一笔某网贷平台贷款到账 ¥200.00（非损益记录，不计入收支）。'
         };
       }
 
@@ -867,6 +893,38 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
       amountCents: 20000,
       categoryName: '贷款'
     });
+
+    const unknownPrompt = buildAssistantInstructions({
+      today: '2026-12-03',
+      sentAt: '2026-12-03T22:25:00+08:00',
+      categories: [
+        { id: 99, name: '权益测试', kind: 'equity' },
+        { id: 100, name: '空性质测试', kind: '   ' }
+      ]
+    });
+    expect(unknownPrompt).toContain('99:权益测试(equity)');
+    expect(unknownPrompt).toContain('100:空性质测试(其他)');
+    expect(unknownPrompt).not.toContain('99:权益测试(支出)');
+
+    scenario = 'loan_list';
+    roundCounter = 0;
+    recordedInputs.length = 0;
+    const e2eRes = await app.inject({
+      method: 'POST',
+      url: '/api/assistant/chat',
+      payload: { messages: [{ role: 'user', content: '查一下我的贷款到账' }], sentAt: '2026-12-03T22:25:00+08:00' }
+    });
+    expect(e2eRes.statusCode).toBe(200);
+    expect(e2eRes.json()).toMatchObject({
+      usedTools: ['list_transactions'],
+      reply: expect.stringContaining('200.00')
+    });
+    const toolOutputItem = recordedInputs[1]?.input.find(
+      (item): item is Extract<typeof item, { type: 'function_call_output' }> =>
+        'type' in item && item.type === 'function_call_output'
+    );
+    expect(toolOutputItem?.output).toContain('"entryType":"loan"');
+    expect(toolOutputItem?.output).toContain('"amountCents":20000');
   });
 
   it('启用 APP_AUTH_TOKEN 时拦截未鉴权请求', async () => {

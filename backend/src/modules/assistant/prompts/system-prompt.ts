@@ -13,14 +13,16 @@ export interface AssistantPromptInput {
   }[];
 }
 
-/** 将类别字典条目格式化为提示词可读标签，区分损益收支与负债现金流。 */
+/** 将类别字典条目格式化为提示词可读标签，区分损益收支、负债现金流与未来扩展性质。 */
 function formatCategoryKind(item: { readonly kind: string; readonly direction?: string }): string {
   if (item.kind === 'liability') {
     if (item.direction === 'income') return '负债-到账';
     if (item.direction === 'expense') return '负债-还款';
     return '负债';
   }
-  return item.kind === 'income' ? '收入' : '支出';
+  if (item.kind === 'income') return '收入';
+  if (item.kind === 'expense') return '支出';
+  return item.kind.trim() || '其他';
 }
 
 /**
